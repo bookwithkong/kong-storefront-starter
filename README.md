@@ -82,7 +82,7 @@ things narrow the field, and they are worth knowing before you pick:
 
 **It needs a real Node runtime, not static file hosting.** Checkout creates
 the order through a Server Action, the guest area is rendered per request,
-and the catalogue is regenerated every five minutes. A static export breaks
+and the catalogue is fetched live on every request. A static export breaks
 all three — and would also break the photographs, because Kong's signed
 image urls expire an hour after the build. Any plan advertised as "static
 site hosting" is the wrong one.
@@ -129,7 +129,7 @@ are looking at.
 `npx vercel` from this directory, or import the repository at
 vercel.com/new. Next.js is Vercel's own framework, so nothing needs
 configuring; add the environment variables and deploy. Partial prerendering
-and the five-minute revalidate are native there.
+and streaming are native there.
 
 **The free Hobby plan does not cover this.** Vercel's
 [fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
@@ -230,7 +230,7 @@ machine is not evidence.
 
 ```
 app/
-  page.tsx                    catalogue — server-rendered, cached
+  page.tsx                    catalogue — server-rendered, streamed, uncached
   book/[code]/page.tsx        one product; the booking panel is the only client part
   checkout/                   guest details -> createOrder (a Server Action)
   manage/                     find a booking, see it, cancel it
@@ -279,14 +279,24 @@ Two consequences worth knowing before you reach for something else:
 
 ### Two clients, on purpose
 
-`lib/kong.ts` exports `kong` and `kongLive`.
+`lib/kong.ts` exports `kong` and `kongLive`. **Nothing is cached** — both
+set `cache: 'no-store'`, so every read reaches Kong and a price change or
+a newly published product shows up on the next request.
 
-`kong` opts into `force-cache` so catalogue pages serve statically.
-`kongLive` sets `cache: 'no-store'` and is used for anything belonging to
-one guest. A cached read of somebody's booking shows stale state at best
-and, on a shared server, can serve one guest's order to the next person
-who asks. **Caching is a per-query decision — there is no safe global
-answer.**
+They are still two clients, as a guard rail rather than a behaviour. If
+you ever want the catalogue cached again, put it on `kong` and leave
+`kongLive` alone — the two names are the only thing stopping a cache
+added for the catalogue from quietly catching guest reads too. A cached
+read of somebody's booking shows stale state at best and, on a shared
+server, can serve one guest's order to the next person who asks.
+**Caching is a per-query decision — there is no safe global answer.**
+
+Because the reads are uncached, `cacheComponents` will not prerender a
+route that makes one outside a `<Suspense>` boundary; it fails the build
+rather than shipping a slow page. The catalogue and product pages put
+their Kong reads inside one, so the shell is still static and only the
+data streams in. The trade is that every visitor's page view now reaches
+Kong from your server, sharing one rate-limit bucket.
 
 ### The guest's session
 

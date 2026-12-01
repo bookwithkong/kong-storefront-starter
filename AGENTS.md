@@ -43,10 +43,17 @@ in order. Summing `amountCents + taxCents` yourself double-charges tax for
 every tax-inclusive operator — this has shipped three times on other
 surfaces.
 
-**Never cache a guest's own data.** `lib/kong.ts` exports two clients:
-`kong` (cached, catalogue) and `kongLive` (`no-store`, anything belonging
-to one guest). Using `kong` for a booking shows stale state at best and,
-on a shared server, serves one guest's order to the next person who asks.
+**Never cache a guest's own data.** `lib/kong.ts` exports two clients and
+NEITHER is cached today — `kong` (catalogue) and `kongLive` (anything
+belonging to one guest) both set `no-store`. The split survives as a guard
+rail: if you reintroduce caching, it goes on `kong` and never on
+`kongLive`. A cached read of a booking shows stale state at best and, on a
+shared server, serves one guest's order to the next person who asks.
+
+Uncached reads cannot be prerendered under `cacheComponents` unless they
+sit inside a `<Suspense>` boundary — the BUILD fails, which is where you
+want to find out. Keep the Kong reads on `app/page.tsx` and
+`app/book/[code]` inside theirs.
 
 **Never put the guest token in `localStorage` or a URL.** It can cancel
 and reschedule. It lives in an httpOnly cookie (`lib/guest-session.ts`),
