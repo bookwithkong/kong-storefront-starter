@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { kong, PRODUCT_QUERY, PRODUCTS_QUERY, type ProductSummary } from '@/lib/kong'
@@ -117,11 +118,7 @@ function Included({
  * stable by construction. Building the object inside the client render
  * would make the hook spin.
  */
-export default async function BookPage({
-  params,
-}: {
-  params: Promise<{ code: string }>
-}) {
+async function Product({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
 
   const data = await kong.request<{ publicProductDetails: StarterProduct | null }>(
@@ -146,8 +143,6 @@ export default async function BookPage({
 
   return (
     <>
-      <SiteHeader overlay />
-
       <section className="relative isolate flex min-h-[26rem] items-end overflow-hidden bg-deep lg:min-h-[34rem]">
         {product.heroImageUrl && (
           <img
@@ -232,8 +227,51 @@ export default async function BookPage({
           </div>
         </div>
       </main>
+    </>
+  )
+}
 
+/**
+ * Chrome immediately, product when Kong answers.
+ *
+ * `params` is passed down as a promise rather than awaited here, so this
+ * component reads nothing at all and the shell stays fully static. The
+ * product — which is now an uncached read — resolves inside the boundary.
+ */
+export default function BookPage({
+  params,
+}: {
+  params: Promise<{ code: string }>
+}) {
+  return (
+    <>
+      <SiteHeader overlay />
+      <Suspense fallback={<ProductFallback />}>
+        <Product params={params} />
+      </Suspense>
       <SiteFooter />
+    </>
+  )
+}
+
+/** The product page's silhouette: hero band, copy column, booking panel. */
+function ProductFallback() {
+  return (
+    <>
+      <div className="min-h-[26rem] bg-deep lg:min-h-[34rem]" />
+      <div className="mx-auto max-w-6xl px-6 py-16 lg:py-20">
+        <div className="grid gap-x-16 gap-y-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+          <div className="space-y-4">
+            <div className="skeleton h-4 w-full" />
+            <div className="skeleton h-4 w-11/12" />
+            <div className="skeleton h-4 w-4/5" />
+            <div className="skeleton mt-10 h-8 w-48" />
+            <div className="skeleton h-4 w-full" />
+            <div className="skeleton h-4 w-3/4" />
+          </div>
+          <div className="skeleton h-80 w-full rounded-panel" />
+        </div>
+      </div>
     </>
   )
 }

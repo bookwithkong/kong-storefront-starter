@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
 import {
   describeDuration,
@@ -23,7 +24,7 @@ import { Price } from '@/components/ui/price'
  * browser instead when you outgrow that, and declare your origin in Kong
  * under Website -> Custom site.
  */
-export default async function HomePage() {
+async function Fleet() {
   const data = await kong.request<{
     publicProductsByOrganization: {
       totalCount: number
@@ -60,8 +61,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <SiteHeader overlay />
-
       <section className="relative isolate flex min-h-[32rem] items-end overflow-hidden bg-deep lg:min-h-[40rem]">
         {hero?.heroImageUrl && (
           <img
@@ -246,8 +245,63 @@ export default async function HomePage() {
           </a>
         </div>
       </section>
+    </>
+  )
+}
 
+/**
+ * The page itself: chrome now, catalogue when Kong answers.
+ *
+ * Nothing from Kong is cached any more, and `cacheComponents` will not
+ * prerender a route that reads uncached data outside a Suspense boundary
+ * — it fails the build rather than silently shipping a slow page. The
+ * boundary is the fix that keeps both properties: the header, the footer
+ * and the shell are still static and arrive immediately, and the live
+ * catalogue streams in behind them.
+ *
+ * The alternative Next offers is `export const instant = false`, which
+ * blocks the whole response on Kong. That would have made every visitor
+ * wait on a Singapore round trip before seeing a single pixel.
+ */
+export default function HomePage() {
+  return (
+    <>
+      <SiteHeader overlay />
+      <Suspense fallback={<FleetFallback />}>
+        <Fleet />
+      </Suspense>
       <SiteFooter />
+    </>
+  )
+}
+
+/**
+ * The shape of the page, before the words arrive.
+ *
+ * Deliberately the same heights as the real thing — a hero band and two
+ * product rows — so the content does not shove the page around when it
+ * lands.
+ */
+function FleetFallback() {
+  return (
+    <>
+      <div className="min-h-[32rem] bg-deep lg:min-h-[40rem]" />
+      <div className="mx-auto max-w-6xl px-6 py-20 lg:py-28">
+        <div className="skeleton h-3 w-32" />
+        <div className="mt-12 space-y-20 lg:space-y-28">
+          {[0, 1].map(i => (
+            <div key={i} className="grid items-center gap-8 lg:grid-cols-2 lg:gap-14">
+              <div className={`skeleton aspect-[4/3] w-full ${i % 2 === 1 ? 'lg:order-last' : ''}`} />
+              <div className="space-y-4">
+                <div className="skeleton h-9 w-3/4" />
+                <div className="skeleton h-5 w-1/2" />
+                <div className="skeleton h-4 w-full" />
+                <div className="skeleton h-4 w-5/6" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </>
   )
 }

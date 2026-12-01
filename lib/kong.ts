@@ -13,35 +13,41 @@ export const kong = createStorefrontClient({
   origin: process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.production,
 
   /**
-   * Catalogue reads, cached for five minutes.
+   * Catalogue reads, and NOT cached.
    *
-   * This is why the client takes a `fetch` rather than calling the global
-   * one. GraphQL goes over POST, and Next does not cache POST by default,
-   * so a page fetching products is "uncached runtime data" and the build
-   * refuses to prerender it. Opting in here means the catalogue is
-   * statically served and refreshed in the background.
+   * This client used to opt into `force-cache` with a five-minute
+   * revalidate, which let the catalogue pages serve statically. That is
+   * gone: every read now goes to Kong, so a price change or a newly
+   * published product appears on the next request rather than up to five
+   * minutes later.
    *
-   * Only safe for the catalogue. Availability and prices must NOT be
-   * cached — a guest would be shown a slot somebody else has taken — and
-   * they are not: both are fetched from the browser by `useBooking`,
-   * through a different client with no caching at all.
+   * Two consequences, both handled rather than discovered:
+   *
+   * 1. `cacheComponents` refuses to prerender a route that reads uncached
+   *    data outside a `<Suspense>` boundary — it fails the BUILD, which is
+   *    the right place to find out. `app/page.tsx` and `app/book/[code]`
+   *    put their Kong reads inside one, so the shell is still static and
+   *    only the data streams.
+   * 2. Every visitor's page view now reaches Kong from THIS server, so
+   *    they share one rate-limit bucket. Fine for an operator's own
+   *    storefront; watch it if you put a large catalogue behind this.
    */
-  fetch: (input, init) =>
-    fetch(input, { ...init, cache: 'force-cache', next: { revalidate: 300 } }),
+  fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
 })
 
 /**
- * A SECOND client, with no caching at all.
+ * A SECOND client, for anything belonging to one guest.
  *
- * The catalogue client above opts into `force-cache` so product pages can
- * be statically served. That is exactly wrong for anything belonging to
- * one guest: a cached read would show someone the booking state from five
- * minutes ago, and — far worse on a shared server — could serve one
- * guest's order to the next person who asked.
+ * Identical to `kong` today, because nothing is cached any more. Kept
+ * separate on purpose, as a guard rail rather than a behaviour: the two
+ * names are the only thing stopping someone reintroducing a cache on the
+ * catalogue and silently catching guest reads in it.
  *
- * So guest reads get their own client. Same endpoint, same organization,
- * no cache. The split is the point: caching is a per-QUERY decision, not a
- * per-app one, and there is no safe global answer.
+ * If you ever put caching back, put it on `kong` and leave this one
+ * alone. A cached read of someone's booking shows stale state at best
+ * and, on a shared server, can serve one guest's order to the next person
+ * who asks. Caching is a per-QUERY decision; there is no safe global
+ * answer, which is why there are two of these and not one.
  */
 export const kongLive = createStorefrontClient({
   organizationSlug: process.env.KONG_ORGANIZATION_SLUG ?? 'your-slug',
@@ -120,17 +126,17 @@ export const PRODUCT_QUERY = `
  * Kong returns both shapes from the same field, so you cannot tell which
  * you have without decoding the url.
  *
- * That matters here because this site PRERENDERS product pages. A signed
- * url baked into static HTML renders fine at build time and 404s an hour
- * later. Two ways out, depending on how you host:
+ * This used to be a hazard here: the product pages were prerendered with a
+ * five-minute revalidate, and a signed url baked into static HTML renders
+ * fine at build time and 404s an hour later. Dropping the cache removes
+ * the problem rather than managing it — the urls are now fetched on the
+ * request that renders them, so they are always minutes old at most.
  *
- *   - Revalidate faster than the token expires (this site uses 5 minutes,
- *     comfortably inside the hour), so each regeneration mints fresh urls.
- *   - Or proxy images through your own route and re-fetch the url per
- *     request, which also stops the token appearing in your HTML.
- *
- * A fully static export with no revalidation will break. That is a
- * property of the API, not of Next.
+ * It comes back the moment anything caches these pages again. If you
+ * reintroduce caching, either revalidate well inside the hour, or proxy
+ * images through your own route and re-fetch the url per request — which
+ * also stops the token appearing in your HTML. A fully static export
+ * breaks either way. That is a property of the API, not of Next.
  */
 export interface ProductImage {
   url: string
