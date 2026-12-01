@@ -10,22 +10,16 @@ import { Faqs } from '@/components/faqs'
 import { Prose } from '@/components/prose'
 import { Gallery } from '@/components/gallery'
 
-/*
- * This route reads `params` to decide what to fetch, so Next cannot stream
- * an instant shell before knowing the product code. Declaring that
- * explicitly is the documented fix and silences the warning; the pages are
- * prerendered by generateStaticParams anyway, so there is nothing to wait
- * for in production.
- */
-export const instant = false
-
 /**
- * Build a page per product, refreshed on the catalogue's cache interval.
+ * Build a shell per product, at build time.
  *
- * Without this Next has no list of codes to prerender and the build
- * fails on "uncached runtime data". It is also the better shape: product
- * pages are static and fast, while the parts that must be live —
- * availability and price — are fetched from the browser.
+ * Only the SHELL is prerendered now — the product itself is an uncached
+ * read that streams in behind the Suspense boundary below. What this
+ * still buys is a known list of codes, so each product gets its own
+ * static chrome to paint immediately instead of waiting on Kong for the
+ * whole page.
+ *
+ * A code that is not in this list still works; it renders on demand.
  */
 export async function generateStaticParams() {
   const data = await kong.request<{
