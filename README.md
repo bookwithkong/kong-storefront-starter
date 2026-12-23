@@ -44,7 +44,8 @@ Everything environment-specific lives in `.env.local`:
 | `NEXT_PUBLIC_KONG_ORGANIZATION_SLUG` | the same slug, for the browser |
 | `NEXT_PUBLIC_KONG_TIMEZONE` | the operator's timezone — departure times are rendered in it |
 | `NEXT_PUBLIC_KONG_CURRENCY` | ISO code, e.g. `MYR`. Prices are formatted with it |
-| `NEXT_PUBLIC_SITE_ORIGIN` | this site's own origin, for the post-payment return |
+| `NEXT_PUBLIC_SITE_ORIGIN` | this site's own origin, for the post-payment return, canonical links and the sitemap |
+| `NEXT_PUBLIC_SITE_LOCALE` | the language dates, times and prices are written in (default `en-GB`) |
 | `NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN` | where the chat assistant is served from. Remove to drop it |
 | `KONG_API_ORIGIN` | omit for production; set it to target staging |
 
@@ -65,10 +66,47 @@ Under **Settings → Organization settings → Advanced → Features**, turn on
 bookings. With it off, `/manage` still shows the booking but the controls
 are correctly disabled.
 
+## Before you launch
+
+Kong's site base, the copy live operator sites are built from, was proven
+on real operators with real payments. This is the order that worked:
+
+1. **Declare `http://localhost:3100` in Kong** (Website → Custom site)
+   before running the site locally against a real account. Without it the
+   calendar shows no dates and checkout fails with "returnUrl origin … is
+   not declared".
+2. **Prove booking before designing.** On a phone, book one product with
+   a real card and check the booking appears in the operator's Kong
+   account and the payment in their payment account. Do one product of
+   each booking type the operator sells, and any product with booking
+   questions. Design work on a site that cannot take a booking is wasted.
+3. **Set `NEXT_PUBLIC_SITE_ORIGIN` to the deployed address exactly** as
+   the browser shows it, no trailing slash, and declare that same address
+   in Kong. **Any change to a `NEXT_PUBLIC_` variable needs a new
+   deploy**: they are written into the build.
+4. **Book once more on the live address**, on a phone.
+5. **Moving a domain across:** add the domain at your host, change
+   `NEXT_PUBLIC_SITE_ORIGIN` and declare it in Kong, redeploy, redirect
+   the old site's page addresses to the new ones in `next.config.ts`, and
+   submit `https://<domain>/sitemap.xml` to Google Search Console.
+
+### Testing bookings: things to know
+
+- **Every test order is a real order** in the operator's account. Cancel
+  it afterwards, and refund it if it was paid.
+- **Repeating an identical booking replays the first order** instead of
+  making a new one: the idempotency key is product + start time + email +
+  party + discount code. Change the date or the email for each test.
+- **A deploy that lands while a checkout page is open** makes the next
+  submit fail with "This page couldn't load". Reload and try again.
+- **Booking questions asked per guest are not handled yet.** Questions
+  asked once per booking are.
+
 ## Make it yours
 
 Start with **`lib/site.ts`**. It holds the name, the description, the
-location and every sentence on the front page — words only, no wiring.
+location, every sentence on the front page, and `hiddenProducts`, the
+Kong products to leave off this site — words only, no wiring.
 Change them and the site is yours. Each one also reads an environment
 variable first, so one deployment can be rebranded without a code change.
 
