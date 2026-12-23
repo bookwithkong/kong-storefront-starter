@@ -11,6 +11,7 @@ import { ButtonLink } from '@/components/ui/button'
 import { CheckoutForm } from './checkout-form'
 import { LOCALE } from '@/lib/locale'
 import { readSelection } from '@/lib/selection'
+import { isListed } from '@/lib/site'
 
 /*
  * The guest's selection arrives in the query string as `d`: from this
@@ -46,23 +47,7 @@ export default async function CheckoutPage({
 
   const selection = readSelection(d, kong.organizationSlug)
 
-  if (!selection) {
-    return (
-      <>
-        <SiteHeader />
-        <main className="mx-auto max-w-2xl px-6 py-24 text-center">
-          <h1 className="font-display text-3xl">Nothing to book yet</h1>
-          <p className="mt-3 text-sm text-muted">
-            Pick a tour and a time, and we will bring you back here.
-          </p>
-          <ButtonLink href="/" size="lg" className="mt-8">
-            See the tours
-          </ButtonLink>
-        </main>
-        <SiteFooter />
-      </>
-    )
-  }
+  if (!selection) return <NothingToBook />
 
   /*
    * Both reads in parallel. The summary is catalogue data and comes from
@@ -75,7 +60,7 @@ export default async function CheckoutPage({
       .request<{ publicProductDetails: CheckoutSummary | null }>(
         CHECKOUT_SUMMARY_QUERY,
         {
-          organizationSlug: selection.organizationSlug,
+          organizationSlug: kong.organizationSlug,
           productCode: selection.productCode,
         }
       )
@@ -83,7 +68,7 @@ export default async function CheckoutPage({
     kongLive
       .quote({
         productCode: selection.productCode,
-        organizationSlug: selection.organizationSlug,
+        organizationSlug: kongLive.organizationSlug,
         optionId: selection.optionId,
         startDateTime: selection.startTimeUtc,
         endDateTime: selection.endTimeUtc,
@@ -101,8 +86,20 @@ export default async function CheckoutPage({
   ])
 
   const product = summaryResult?.publicProductDetails ?? null
-  const productName = product?.name ?? selection.productCode
   const option = product?.options.find(o => o.id === selection.optionId)
+  /*
+    Kong answered, and this site does not sell that product or option: an
+    edited link, or a product that has since been unpublished or hidden.
+    (A summary that FAILED to load is different: the form still works,
+    and Kong checks everything again when the order is placed.)
+  */
+  if (
+    summaryResult &&
+    (!product || !option || !isListed(selection.productCode))
+  ) {
+    return <NothingToBook />
+  }
+  const productName = product?.name ?? selection.productCode
   const optionName = option?.optionName
   // The operator's own booking questions, in the operator's order. Only
   // the ones asked once per booking: questions asked per guest are not
@@ -136,6 +133,8 @@ export default async function CheckoutPage({
 
         <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-16">
           <CheckoutForm
+            // A new key per visit to this page: see app/checkout/actions.ts.
+            attemptKey={crypto.randomUUID()}
             // Re-encoded as plain JSON, whichever form the link used, so
             // the action reads one format.
             selection={JSON.stringify(selection)}
@@ -229,6 +228,25 @@ export default async function CheckoutPage({
             </div>
           </aside>
         </div>
+      </main>
+      <SiteFooter />
+    </>
+  )
+}
+
+/** The page for a link with nothing this site can sell in it. */
+function NothingToBook() {
+  return (
+    <>
+      <SiteHeader />
+      <main className="mx-auto max-w-2xl px-6 py-24 text-center">
+        <h1 className="font-display text-3xl">Nothing to book yet</h1>
+        <p className="mt-3 text-sm text-muted">
+          Pick a tour and a time, and we will bring you back here.
+        </p>
+        <ButtonLink href="/" size="lg" className="mt-8">
+          See the tours
+        </ButtonLink>
       </main>
       <SiteFooter />
     </>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/callout'
 import { Field, SelectField, TextareaField } from '@/components/ui/field'
@@ -10,10 +10,17 @@ import { createBooking, type CheckoutState } from './actions'
 
 export function CheckoutForm({
   selection,
+  attemptKey,
   productName,
   questions,
 }: {
   selection: string
+  /**
+   * This checkout attempt's idempotency key, minted when the page
+   * rendered. Sent with every press of the button, so a double click or
+   * a retry places one order, not two.
+   */
+  attemptKey: string
   /** The operator's own booking questions for this product, from Kong. */
   questions: BookingQuestion[]
   /** Shown in the "booked on this device" list on a later visit. */
@@ -33,6 +40,16 @@ export function CheckoutForm({
    * again. `values` comes back on the error state for exactly this.
    */
   const typed = state.status === 'error' ? state.values : undefined
+
+  /*
+    The key to send. It only changes when the server says the old one is
+    spent (an order was already placed under it): from then on, pressing
+    the button is a deliberate second booking. Adjusted during render, as
+    React recommends for state derived from a changing input.
+  */
+  const [key, setKey] = useState(attemptKey)
+  const nextKey = state.status === 'error' ? state.nextAttemptKey : undefined
+  if (nextKey && nextKey !== key) setKey(nextKey)
 
   /*
     Remember the reference as soon as the booking exists, so a guest who
@@ -100,6 +117,7 @@ export function CheckoutForm({
   return (
     <form action={action} className="border border-line bg-surface p-8 sm:p-10">
       <input type="hidden" name="selection" value={selection} />
+      <input type="hidden" name="attempt" value={key} />
 
       <h2 className="font-display text-[1.75rem] leading-tight">
         Who&apos;s coming?
