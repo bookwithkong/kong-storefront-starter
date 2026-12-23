@@ -168,7 +168,7 @@ export function Calendar({
                 isSelected
                   ? 'bg-accent font-medium text-accent-foreground shadow-raised'
                   : available
-                    ? 'text-foreground hover:bg-accent/15'
+                    ? 'text-foreground hover:bg-available/15'
                     : // Unavailable days stay VISIBLE but unmistakably
                       // inert. Hiding them would make the month look
                       // like it has holes in it.
@@ -181,7 +181,9 @@ export function Calendar({
               {available && !isSelected && (
                 <span
                   aria-hidden
-                  className="mx-auto mt-0.5 block size-1 rounded-full bg-accent/70"
+                  // Its own colour, not the accent: on a site whose accent is red
+                  // or orange, a dot in that colour reads as "not available".
+                  className="mx-auto mt-0.5 block size-1.5 rounded-full bg-available"
                 />
               )}
             </button>

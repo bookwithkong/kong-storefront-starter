@@ -256,11 +256,30 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
+  /*
+   * Bring the times and the total into view as they arrive.
+   *
+   * On a desktop the panel is pinned beside the copy and can be no taller
+   * than the screen, so its middle scrolls (see below). Picking a date
+   * adds the departure times and picking a time adds the price rows, both
+   * below the calendar, so the scrolling part follows them down. On a
+   * phone that part does not scroll and this does nothing.
+   */
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const hasPrice = Boolean(booking.priceCalculation)
+  useEffect(() => {
+    const node = scrollRef.current
+    if (!node || node.scrollHeight <= node.clientHeight) return
+    node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
+  }, [booking.selectedDate, booking.selectedTimeslot, hasPrice])
+
   return (
     <aside
       ref={panelRef}
       id="book"
-      className="surface-panel h-fit scroll-mt-8 rounded-panel border border-line"
+      // The max height matches the pinned offset (`lg:top-8` on the
+      // product page): 2rem above, 2rem below.
+      className="surface-panel h-fit scroll-mt-8 rounded-panel border border-line lg:flex lg:max-h-[calc(100svh-4rem)] lg:flex-col"
     >
       <div className="border-b border-line px-7 py-6">
         <Price cents={leadPrice == null ? null : Number(leadPrice)} size="lg" />
@@ -274,7 +293,16 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
         them. They were `space-y-6` apart, which made the panel read as
         one dense form rather than three short questions.
       */}
-      <div className="space-y-8 px-7 py-7">
+      {/*
+        On a desktop the panel is pinned and can be no taller than the
+        screen. This middle part scrolls inside it, so the book button
+        below always stays in view however much the panel grows once a
+        date and a time are picked.
+      */}
+      <div
+        ref={scrollRef}
+        className="space-y-8 px-7 py-7 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain"
+      >
         {options.length > 1 && (
           <label className="block">
             <span className="eyebrow text-muted">Option</span>
@@ -549,30 +577,30 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
             })}
           </dl>
         )}
+      </div>
 
-        <div>
-          <a
-            href={booking.checkoutUrl ?? '#'}
-            aria-disabled={!booking.checkoutUrl}
-            className={buttonClass({
-              size: 'lg',
-              block: true,
-              // An <a> cannot be `disabled`, so the unavailable state is
-              // drawn and made unclickable rather than relying on an
-              // attribute the element does not have.
-              className: booking.checkoutUrl
-                ? ''
-                : 'pointer-events-none bg-line text-muted hover:opacity-100',
-            })}
-          >
-            {booking.bookNowLabel}
-          </a>
-          {booking.waitlistExplanation && (
-            <p className="mt-3 text-[0.8125rem] text-muted">
-              {booking.waitlistExplanation}
-            </p>
-          )}
-        </div>
+      <div className="border-t border-line px-7 py-5 lg:shrink-0">
+        <a
+          href={booking.checkoutUrl ?? '#'}
+          aria-disabled={!booking.checkoutUrl}
+          className={buttonClass({
+            size: 'lg',
+            block: true,
+            // An <a> cannot be `disabled`, so the unavailable state is
+            // drawn and made unclickable rather than relying on an
+            // attribute the element does not have.
+            className: booking.checkoutUrl
+              ? ''
+              : 'pointer-events-none bg-line text-muted hover:opacity-100',
+          })}
+        >
+          {booking.bookNowLabel}
+        </a>
+        {booking.waitlistExplanation && (
+          <p className="mt-3 text-[0.8125rem] text-muted">
+            {booking.waitlistExplanation}
+          </p>
+        )}
       </div>
 
       {/*

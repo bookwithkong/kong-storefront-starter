@@ -21,6 +21,10 @@
   --line: #d3dfe5;
   --accent: #c97a14;
   --accent-foreground: #ffffff;
+  /* Bookable days in the calendar. Green on purpose, whatever the accent:
+     on a site whose accent is red or orange, a dot in the accent colour
+     under a date reads as "not available". */
+  --available: #1f9d55;
   --deep: #0b2b39;
   --on-deep: #f2f7f9;
   --on-deep-muted: #9fbac6;
@@ -64,6 +68,7 @@
     --line: #17323e;
     --accent: #e8a93c;
     --accent-foreground: #0a1d27;
+    --available: #4cc985;
 
     --surface-top: #112a34;
     --surface-bottom: #0d2129;
@@ -86,6 +91,7 @@
   --line: #17323e;
   --accent: #e8a93c;
   --accent-foreground: #0a1d27;
+  --available: #4cc985;
 
   --surface-top: #112a34;
   --surface-bottom: #0d2129;
@@ -104,6 +110,7 @@
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-available: var(--available);
   --color-deep: var(--deep);
   --color-on-deep: var(--on-deep);
   --color-on-deep-muted: var(--on-deep-muted);
