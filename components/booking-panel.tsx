@@ -20,6 +20,7 @@ import { Button, buttonClass } from '@/components/ui/button'
 import { Calendar, CalendarSkeleton } from '@/components/ui/calendar'
 import { Price } from '@/components/ui/price'
 import { StickyBar } from '@/components/ui/sticky-bar'
+import { LOCALE } from '@/lib/locale'
 
 /**
  * Your product type — whatever your query selected.
@@ -135,7 +136,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
    */
   const timeFormat = useMemo(
     () =>
-      new Intl.DateTimeFormat(undefined, {
+      new Intl.DateTimeFormat(LOCALE, {
         hour: 'numeric',
         minute: '2-digit',
         timeZone: timezone,
@@ -182,7 +183,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
   const spokenDate = (iso: string) => {
     const [y, m, d] = iso.split('-').map(Number)
     if (!y || !m || !d) return iso
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(LOCALE, {
       day: 'numeric',
       month: 'long',
       timeZone: 'UTC',

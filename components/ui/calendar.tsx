@@ -1,6 +1,7 @@
 'use client'
 
 import { cn } from '@/lib/cn'
+import { LOCALE } from '@/lib/locale'
 
 /**
  * A month grid for picking a date.
@@ -90,7 +91,7 @@ export function Calendar({
   // getUTCDay() is Sunday-first; this grid starts on Monday.
   const leadingBlanks = (firstOfMonth.getUTCDay() + 6) % 7
 
-  const monthLabel = new Intl.DateTimeFormat(undefined, {
+  const monthLabel = new Intl.DateTimeFormat(LOCALE, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',

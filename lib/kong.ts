@@ -1,4 +1,5 @@
 import { createStorefrontClient, KONG_API_ORIGIN } from '@bookwithkong/storefront'
+import { LOCALE } from '@/lib/locale'
 
 /**
  * One client for the whole site.
@@ -289,12 +290,17 @@ export interface CheckoutSummary {
  */
 const CURRENCY = process.env.NEXT_PUBLIC_KONG_CURRENCY ?? 'USD'
 
-const currencyFormat = new Intl.NumberFormat(undefined, {
+const currencyFormat = new Intl.NumberFormat(LOCALE, {
   style: 'currency',
   currency: CURRENCY,
-  // Without this, MYR renders as the code "MYR 250.00" rather than
-  // "RM 250.00" — correct, but not what anyone in the market reads.
-  currencyDisplay: 'narrowSymbol',
+  // MYR reads as "RM 250" rather than the code "MYR 250", which is
+  // correct but not what anyone in the market reads. Every other currency
+  // keeps its full symbol, so USD reads as "US$150" rather than a bare "$"
+  // that a guest from Singapore or Australia would take for their own
+  // dollar.
+  currencyDisplay: CURRENCY === 'MYR' ? 'narrowSymbol' : 'symbol',
+  // "RM 250", not "RM 250.00". A price with cents keeps them.
+  trailingZeroDisplay: 'stripIfInteger',
 })
 
 export const money = (cents: number | null | undefined) =>

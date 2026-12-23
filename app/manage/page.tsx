@@ -5,6 +5,7 @@ import { SiteFooter, SiteHeader } from '@/components/site-chrome'
 import { signOut } from './actions'
 import { getGuestToken } from '@/lib/guest-session'
 import { CancelButton, RememberBooking, SignInForm } from './manage-client'
+import { LOCALE } from '@/lib/locale'
 
 export const metadata = { title: 'Manage your booking' }
 
@@ -35,7 +36,7 @@ function when(date: unknown, time: unknown) {
   const [y, m, d] = date.split('-').map(Number)
   const [hh, mm] = time.split(':').map(Number)
   if (!y || !m || !d) return null
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(LOCALE, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

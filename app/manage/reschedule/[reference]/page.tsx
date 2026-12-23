@@ -6,16 +6,17 @@ import { kongLive, PRODUCT_QUERY } from '@/lib/kong'
 import { getGuestToken } from '@/lib/guest-session'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
 import { ReschedulePicker, type SlotChoice } from './reschedule-client'
+import { LOCALE } from '@/lib/locale'
 
 export const metadata = { title: 'Move your booking' }
 export const instant = false
 
-const DAY = new Intl.DateTimeFormat(undefined, {
+const DAY = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
 })
-const TIME = new Intl.DateTimeFormat(undefined, {
+const TIME = new Intl.DateTimeFormat(LOCALE, {
   hour: 'numeric',
   minute: '2-digit',
 })

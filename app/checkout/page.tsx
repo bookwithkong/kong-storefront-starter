@@ -9,6 +9,7 @@ import {
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
 import { ButtonLink } from '@/components/ui/button'
 import { CheckoutForm } from './checkout-form'
+import { LOCALE } from '@/lib/locale'
 
 /*
  * The guest's selection arrives in the query string, because that is what
@@ -33,13 +34,13 @@ interface Selection {
 export const metadata = { title: 'Checkout' }
 export const instant = false
 
-const WHEN = new Intl.DateTimeFormat(undefined, {
+const WHEN = new Intl.DateTimeFormat(LOCALE, {
   weekday: 'long',
   day: 'numeric',
   month: 'long',
   timeZone: process.env.NEXT_PUBLIC_KONG_TIMEZONE ?? 'UTC',
 })
-const TIME = new Intl.DateTimeFormat(undefined, {
+const TIME = new Intl.DateTimeFormat(LOCALE, {
   hour: 'numeric',
   minute: '2-digit',
   timeZone: process.env.NEXT_PUBLIC_KONG_TIMEZONE ?? 'UTC',
