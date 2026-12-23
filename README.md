@@ -259,6 +259,7 @@ and this repository is mostly a demonstration of how to hold it.
 | `resolveBookingSelection` | narrowing a product to the selected option's tiers, with your own fields still typed |
 | `getCalendarDate`, `getCurrentYearMonthInTimezone`, `isViewingCurrentMonth` | the calendar, so dates stay in the operator's timezone |
 | `guest.login`, `guest.session(token)` | `app/manage/` — lookup, cancel, reschedule. Always reached through `kongLive`, never the cached client |
+| `createOrder` | `app/checkout/actions.ts` — on the server, through `kongLive`, with an idempotency key; redirects to `order.checkoutUrl` when there is something to pay |
 
 **Read the package's own README on npm.** It is the reference for this
 template and it is long on purpose — the client and its errors,
@@ -344,7 +345,22 @@ A few behaviours look like details and are not:
   answer `{ success, message }`; a `false` with a message is the
   operator's rules, written for the guest. Show it.
 
+## Payment
+
+Checkout creates the order on the server, then sends the guest to Kong's
+own payment page: `createOrder` answers with `order.checkoutUrl` whenever
+the order still needs paying, and `app/checkout/actions.ts` redirects
+there. After paying, Kong brings the guest back to `returnUrl` (this
+site's `/manage`), already signed in. An order with nothing to pay now,
+because it is free or waits for the operator's approval, comes back with
+no `checkoutUrl` and checkout shows Kong's own status instead.
+
+Never drop that redirect. Without it the guest reads a confirmation, the
+order sits unpaid, and the operator sees nothing confirmed.
+
 ## Not included
 
-Payment UI (Kong hands you a `checkoutUrl`), liability waivers, and review
-collection. Everything else a guest-facing booking site needs is here.
+A payment form of your own (Kong's payment page takes the card), liability
+waivers, booking questions asked per guest (questions asked once per
+booking are), and review collection. Everything else a guest-facing
+booking site needs is here.

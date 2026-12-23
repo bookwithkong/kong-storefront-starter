@@ -3,15 +3,19 @@
 import { useActionState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Callout } from '@/components/ui/callout'
-import { Field, TextareaField } from '@/components/ui/field'
+import { Field, SelectField, TextareaField } from '@/components/ui/field'
+import type { BookingQuestion } from '@/lib/kong'
 import { rememberBooking } from '@/lib/recent-bookings'
 import { createBooking, type CheckoutState } from './actions'
 
 export function CheckoutForm({
   selection,
   productName,
+  questions,
 }: {
   selection: string
+  /** The operator's own booking questions for this product, from Kong. */
+  questions: BookingQuestion[]
   /** Shown in the "booked on this device" list on a later visit. */
   productName: string
 }) {
@@ -51,14 +55,20 @@ export function CheckoutForm({
     return (
       <Callout
         tone="positive"
-        eyebrow="Confirmed"
-        title="You're booked."
+        // Only say "Confirmed" when Kong says so. Anything else is an
+        // order that has been received but is not final yet.
+        eyebrow={/CONFIRM|PAID|COMPLETE/i.test(state.orderStatus) ? 'Confirmed' : 'Received'}
+        title={
+          /CONFIRM|PAID|COMPLETE/i.test(state.orderStatus)
+            ? "You're booked."
+            : 'We have your booking request.'
+        }
         role="status"
         className="p-8"
       >
         <p className="leading-relaxed">
           {state.requiresApproval
-            ? 'Your request is with the crew — they will confirm shortly.'
+            ? 'Your request is with our team. We will confirm shortly.'
             : 'A confirmation is on its way to your inbox.'}
         </p>
         <dl className="mt-6 space-y-2 border-t border-line/60 pt-5">
@@ -74,6 +84,14 @@ export function CheckoutForm({
               {state.orderReference}
             </dd>
           </div>
+          {state.orderStatus && (
+            <div className="flex justify-between gap-4">
+              <dt>Status</dt>
+              <dd className="font-medium text-foreground">
+                {state.orderStatus.replace(/_/g, ' ').toLowerCase()}
+              </dd>
+            </div>
+          )}
         </dl>
       </Callout>
     )
@@ -84,10 +102,10 @@ export function CheckoutForm({
       <input type="hidden" name="selection" value={selection} />
 
       <h2 className="font-display text-[1.75rem] leading-tight">
-        Who&apos;s sailing?
+        Who&apos;s coming?
       </h2>
       <p className="mt-2 text-sm text-muted">
-        We only need the lead guest — you can add names for the rest later.
+        We only need the lead guest. You can add the others later.
       </p>
 
       <div className="mt-8 grid gap-6 sm:grid-cols-2">
@@ -122,6 +140,93 @@ export function CheckoutForm({
           defaultValue={typed?.phone ?? ''}
           autoComplete="tel"
         />
+        {/*
+          The operator's own booking questions for this product, straight
+          from Kong (pick up point, weight, dietary needs and so on). Each
+          is posted as `cf:<question id>` and sent with the order.
+        */}
+        {questions.map(q => {
+          const name = `cf:${q.id}`
+          const before = typed?.answers?.[q.id] ?? []
+          const label = q.isRequired ? q.label : `${q.label} (optional)`
+          const choices = q.fieldOptions?.options ?? []
+
+          if (q.fieldType === 'checkbox' && choices.length) {
+            return (
+              <fieldset key={q.id} className="sm:col-span-2">
+                <legend className="text-sm font-medium text-foreground/90">
+                  {label}
+                </legend>
+                <div className="mt-2.5 flex flex-wrap gap-x-6 gap-y-2">
+                  {choices.map(c => (
+                    <label key={c.value} className="flex items-center gap-2 text-base">
+                      <input
+                        type="checkbox"
+                        name={name}
+                        value={c.value}
+                        defaultChecked={before.includes(c.value)}
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )
+          }
+
+          if (choices.length) {
+            return (
+              <SelectField
+                key={q.id}
+                className="sm:col-span-2"
+                label={label}
+                name={name}
+                defaultValue={before[0] ?? ''}
+                required={q.isRequired}
+              >
+                <option value="">Choose one</option>
+                {choices.map(c => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </SelectField>
+            )
+          }
+
+          return (
+            <Field
+              key={q.id}
+              className="sm:col-span-2"
+              label={label}
+              hint={q.description ?? undefined}
+              placeholder={q.placeholder ?? undefined}
+              name={name}
+              type={
+                q.fieldType === 'number'
+                  ? 'number'
+                  : q.fieldType === 'date'
+                    ? 'date'
+                    : 'text'
+              }
+              {...(q.fieldType === 'number'
+                ? { min: 0, step: 'any', inputMode: 'decimal' as const }
+                : {})}
+              defaultValue={before[0] ?? ''}
+              required={q.isRequired}
+            />
+          )
+        })}
+        <Field
+          className="sm:col-span-2"
+          label="Discount code (optional)"
+          hint="Taken off the price when you continue to payment."
+          name="voucherCode"
+          defaultValue={typed?.voucherCode ?? ''}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+        />
         <TextareaField
           className="sm:col-span-2"
           label="Anything we should know?"
@@ -139,10 +244,10 @@ export function CheckoutForm({
       )}
 
       <Button type="submit" size="lg" block disabled={pending} className="mt-8">
-        {pending ? 'Booking…' : 'Confirm booking'}
+        {pending ? 'Taking you to payment…' : 'Continue to payment'}
       </Button>
       <p className="mt-4 text-center text-xs text-muted">
-        You will not be charged on this page.
+        Next you pay securely by card. You are not charged on this page.
       </p>
     </form>
   )

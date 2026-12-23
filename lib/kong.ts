@@ -227,16 +227,49 @@ export const CHECKOUT_SUMMARY_QUERY = `
       name
       tagline
       heroImageUrl
-      options { id optionName }
+      options { id optionName customFields { ...BookingQuestion } }
+    }
+  }
+
+  fragment BookingQuestion on RenderableCustomField {
+    id label description fieldType isRequired scope placeholder sortOrder
+    fieldOptions {
+      ... on SelectFieldOptions { options { label value } }
+      ... on RadioFieldOptions { options { label value } }
+      ... on CheckboxFieldOptions { options { label value } }
     }
   }
 `
+
+/**
+ * A question the operator asks at booking: pick up point, weight,
+ * dietary needs. Set per product in Kong, so each product can ask for
+ * different things. A required one left unanswered makes Kong refuse the
+ * order, so checkout asks every one of them.
+ */
+export interface BookingQuestion {
+  id: string
+  label: string
+  description: string | null
+  /** text, number, date, select, radio, checkbox and so on. */
+  fieldType: string
+  isRequired: boolean
+  /** PER_BOOKING is asked once. Anything else is asked per guest. */
+  scope: string | null
+  placeholder: string | null
+  sortOrder: number | null
+  fieldOptions: { options?: Array<{ label: string; value: string }> } | null
+}
 
 export interface CheckoutSummary {
   name: string
   tagline: string | null
   heroImageUrl: string | null
-  options: Array<{ id: string; optionName: string }>
+  options: Array<{
+    id: string
+    optionName: string
+    customFields: BookingQuestion[] | null
+  }>
 }
 
 /**

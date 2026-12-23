@@ -1,6 +1,7 @@
 'use server'
 
-import { kong } from '@/lib/kong'
+import { redirect } from 'next/navigation'
+import { kongLive } from '@/lib/kong'
 import { setGuestToken } from '@/lib/guest-session'
 
 /**
@@ -31,6 +32,10 @@ export interface TypedValues {
   email: string
   phone: string
   specialRequests: string
+  /** A discount code, if the guest has one (optional). */
+  voucherCode: string
+  /** Answers to the operator's own booking questions, by question id. */
+  answers: Record<string, string[]>
 }
 
 export type CheckoutState =
@@ -42,6 +47,8 @@ export type CheckoutState =
       bookingReference: string
       requiresApproval: boolean
       organizationName: string
+      /** The order's status exactly as Kong reported it, e.g. CONFIRMED. */
+      orderStatus: string
     }
 
 interface Selection {
@@ -59,12 +66,26 @@ export async function createBooking(
   _prev: CheckoutState,
   formData: FormData
 ): Promise<CheckoutState> {
+  // The operator's own booking questions arrive as `cf:<question id>`.
+  // A checkbox question can send several values under one name.
+  const answers: Record<string, string[]> = {}
+  for (const key of new Set(formData.keys())) {
+    if (!key.startsWith('cf:')) continue
+    const given = formData
+      .getAll(key)
+      .map(v => String(v).trim())
+      .filter(Boolean)
+    if (given.length) answers[key.slice(3)] = given
+  }
+
   const values: TypedValues = {
+    answers,
     firstName: String(formData.get('firstName') ?? ''),
     lastName: String(formData.get('lastName') ?? ''),
     email: String(formData.get('email') ?? ''),
     phone: String(formData.get('phone') ?? ''),
     specialRequests: String(formData.get('specialRequests') ?? ''),
+    voucherCode: String(formData.get('voucherCode') ?? ''),
   }
 
   const raw = formData.get('selection')
@@ -84,13 +105,21 @@ export async function createBooking(
   const email = String(formData.get('email') ?? '').trim()
   const phone = String(formData.get('phone') ?? '').trim()
   const specialRequests = String(formData.get('specialRequests') ?? '').trim()
+  const voucherCode = String(formData.get('voucherCode') ?? '').trim()
 
   if (!firstName || !lastName || !email) {
     return { status: 'error', message: 'Please give us a name and an email address.', values }
   }
 
+  // Where the guest pays, if this order needs paying. Set inside the
+  // `try`, used after it: see the note above `redirect` at the end.
+  let payAt: string | null = null
+
   try {
-    const result = (await kong.createOrder(
+    // `kongLive`, the client kept for anything belonging to one guest.
+    // The two clients behave the same today, but if caching ever comes
+    // back it goes on `kong`, and an order must never be caught in it.
+    const result = (await kongLive.createOrder(
       {
         organizationSlug: selection.organizationSlug,
         bookerDetails: {
@@ -119,6 +148,19 @@ export async function createBooking(
                 })),
               }
             : {}),
+          /*
+            Answers to the operator's booking questions (pick up point,
+            weight, dietary needs). Kong REFUSES an order that leaves a
+            required one empty ("Custom field validation failed"), so the
+            checkout form asks every question the product has.
+          */
+          ...(Object.keys(answers).length
+            ? {
+                customFieldData: Object.entries(answers).map(
+                  ([customFieldId, value]) => ({ customFieldId, value })
+                ),
+              }
+            : {}),
           ...(specialRequests ? { specialRequests } : {}),
         },
         /*
@@ -134,6 +176,13 @@ export async function createBooking(
           guessed from a request header.
         */
         ...(SITE_ORIGIN ? { returnUrl: `${SITE_ORIGIN}/manage` } : {}),
+
+        /*
+          A discount code. It has to exist as a voucher in the operator's
+          Kong account; Kong prices the order with it and refuses a code it
+          does not know, and that message is shown to the guest.
+        */
+        ...(voucherCode ? { voucherCode } : {}),
 
         /*
          * No `surface` is sent.
@@ -159,15 +208,20 @@ export async function createBooking(
       {
         idempotencyKey: `${selection.productCode}:${selection.startTimeUtc}:${email}:${selection.pricingSelections
           .map(p => `${p.pricingTierId}x${p.quantity}`)
-          .join(',')}`,
+          // The code is part of it, so adding one after a first try makes
+          // a new order rather than replaying the one without it.
+          .join(',')}:${voucherCode}`,
       }
     )) as {
       guestToken?: string
       order?: {
         orderReference?: string
         bookingReference?: string
+        status?: string
         requiresApproval?: boolean
         organizationName?: string
+        /** Kong's payment page, present when the order still needs paying. */
+        checkoutUrl?: string | null
       }
     }
 
@@ -188,12 +242,24 @@ export async function createBooking(
       return { status: 'error', message: 'The booking did not come back with a reference. Please contact us before trying again.', values }
     }
 
-    return {
-      status: 'booked',
-      orderReference: order.orderReference,
-      bookingReference: order.bookingReference ?? order.orderReference,
-      requiresApproval: Boolean(order.requiresApproval),
-      organizationName: order.organizationName ?? '',
+    /*
+      An order that still needs paying comes back with the address of
+      Kong's payment page. Without sending the guest there the order is
+      created but never paid: the guest reads "You're booked" and the
+      operator sees nothing confirmed.
+    */
+    if (order.checkoutUrl) {
+      payAt = order.checkoutUrl
+    } else {
+      // Nothing to pay now (free, or waiting for the operator's approval).
+      return {
+        status: 'booked',
+        orderReference: order.orderReference,
+        bookingReference: order.bookingReference ?? order.orderReference,
+        requiresApproval: Boolean(order.requiresApproval),
+        organizationName: order.organizationName ?? '',
+        orderStatus: order.status ?? '',
+      }
     }
   } catch (error) {
     // Surface Kong's own message — it explains capacity, cutoffs and
@@ -205,4 +271,11 @@ export async function createBooking(
       values,
     }
   }
+
+  /*
+    Off to pay. `redirect` works by throwing, so it must sit outside the
+    `try` above or the `catch` would swallow it. After paying, Kong sends
+    the guest back to `returnUrl` (this site's /manage page).
+  */
+  redirect(payAt)
 }

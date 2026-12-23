@@ -66,10 +66,10 @@ export default async function CheckoutPage({
         <main className="mx-auto max-w-2xl px-6 py-24 text-center">
           <h1 className="font-display text-3xl">Nothing to book yet</h1>
           <p className="mt-3 text-sm text-muted">
-            Pick a cruise and a departure, and we will bring you back here.
+            Pick a tour and a time, and we will bring you back here.
           </p>
           <ButtonLink href="/" size="lg" className="mt-8">
-            See the fleet
+            See the tours
           </ButtonLink>
         </main>
         <SiteFooter />
@@ -115,9 +115,14 @@ export default async function CheckoutPage({
 
   const product = summaryResult?.publicProductDetails ?? null
   const productName = product?.name ?? selection.productCode
-  const optionName = product?.options.find(
-    o => o.id === selection.optionId
-  )?.optionName
+  const option = product?.options.find(o => o.id === selection.optionId)
+  const optionName = option?.optionName
+  // The operator's own booking questions, in the operator's order. Only
+  // the ones asked once per booking: questions asked per guest are not
+  // handled by this form yet.
+  const questions = [...(option?.customFields ?? [])]
+    .filter(q => !q.scope || q.scope === 'PER_BOOKING')
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   const when = new Date(selection.startTimeUtc)
   const guests = (selection.pricingSelections ?? []).reduce(
     (sum, p) => sum + p.quantity,
@@ -132,18 +137,22 @@ export default async function CheckoutPage({
           href={`/book/${selection.productCode}`}
           className="eyebrow text-muted transition-colors hover:text-accent"
         >
-          &larr; Back to the cruise
+          &larr; Back to the tour
         </Link>
         <h1 className="mt-5 max-w-xl font-display text-[clamp(2.25rem,5vw,3.5rem)] leading-[1.05] tracking-tight text-balance">
-          Almost aboard
+          Almost booked
         </h1>
         <p className="mt-4 max-w-md text-[0.9375rem] leading-relaxed text-muted">
-          One last thing — tell us who is coming, and the crew will have
-          everything ready.
+          Tell us who is coming, and we will send your confirmation by
+          email.
         </p>
 
         <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-16">
-          <CheckoutForm selection={d ?? ''} productName={productName} />
+          <CheckoutForm
+            selection={d ?? ''}
+            productName={productName}
+            questions={questions}
+          />
 
           {/*
             The ticket.
@@ -224,8 +233,8 @@ export default async function CheckoutPage({
                 )}
 
                 <p className="mt-6 text-xs leading-relaxed text-muted">
-                  No payment is taken on this page. We confirm the booking
-                  first, then send you to pay.
+                  You pay on the next step, by card, on a secure payment page.
+                  Your booking is confirmed once the payment goes through.
                 </p>
               </div>
             </div>
