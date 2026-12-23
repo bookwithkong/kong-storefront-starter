@@ -231,8 +231,8 @@ machine is not evidence.
 ```
 app/
   page.tsx                    catalogue — server-rendered, streamed, uncached
-  book/[code]/page.tsx        one product; the booking panel is the only client part
-  checkout/                   guest details -> createOrder (a Server Action)
+  products/[code]/page.tsx    one product; the booking panel is the only client part
+  checkout/                   guest details -> createOrder (a Server Action), then payment
   manage/                     find a booking, see it, cancel it
   manage/reschedule/[ref]/    pick a new departure
 components/
@@ -241,6 +241,10 @@ components/
   gallery.tsx                 the photographs, and the lightbox they open in
   itinerary.tsx faqs.tsx prose.tsx
 lib/
+  site.ts                     your name, copy, hidden products and origin
+  catalogue.ts                the products this site sells
+  selection.ts                reads a checkout link, yours or Kong's
+  locale.ts                   the one locale dates and prices use
   kong.ts                     TWO clients — see below
   guest-session.ts            the guest's token, in an httpOnly cookie
 ```
@@ -344,6 +348,24 @@ A few behaviours look like details and are not:
 - **A refusal is not an error.** `cancelBooking` and `rescheduleBooking`
   answer `{ success, message }`; a `false` with a message is the
   operator's rules, written for the guest. Show it.
+
+## Kong's links land here
+
+Kong links guests to an operator's product pages and checkout: in
+emails, and from its assistant Nora on WhatsApp and in chat. When this
+site is served at the operator's own address, those links reach it, so
+it answers them in Kong's format:
+
+- **`/products/<code>`** is the product page, with `?option=<option name
+  slug>` choosing an option. (`/book/<code>`, the old address, redirects
+  here.)
+- **`/checkout?d=…`** reads `d` as plain JSON (this site's own booking
+  panel) or as URL-safe base64 JSON (Kong's links). See
+  `lib/selection.ts`. A selection for another organization is refused.
+
+Keep both if you restyle. A product page at another address still works
+for your own visitors, but a guest following Kong's link gets Kong's
+page instead of yours.
 
 ## Payment
 

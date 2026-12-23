@@ -84,12 +84,33 @@ const ORGANIZATION: BookingOrganizationLike = {
   currencyCode: process.env.NEXT_PUBLIC_KONG_CURRENCY ?? null,
 }
 
+/**
+ * An option's name as it appears in `?option=`: lowercase, anything that
+ * is not a letter or digit becomes "-". The same rule Kong uses for the
+ * option links it sends guests, so `/products/<code>?option=private-charter`
+ * opens with that option chosen.
+ */
+const optionSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+
 export function BookingPanel({ product }: { product: StarterProduct }) {
+  // Read once, in the browser (this panel never renders on the server).
+  // An unknown name falls back to the first option rather than failing.
+  const [initialOptionId] = useState(() => {
+    const wanted = new URLSearchParams(window.location.search).get('option')
+    if (!wanted) return undefined
+    return product.options.find(o => optionSlug(o.optionName) === wanted)?.id
+  })
+
   // No `now` passed: this component only ever renders in the browser, so
   // there is one clock and nothing to disagree with. Pass `now` if you
   // server-render the panel — see the package README.
   const booking = useBooking({
     product,
+    initialOptionId,
     organization: ORGANIZATION,
     organizationSlug: browserKong.organizationSlug,
     fetchAvailability: browserKong.availability,

@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation'
 import { kongLive } from '@/lib/kong'
 import { setGuestToken } from '@/lib/guest-session'
+import { readSelection } from '@/lib/selection'
 
 /**
  * Where this site lives, for the post-payment return.
@@ -51,17 +52,6 @@ export type CheckoutState =
       orderStatus: string
     }
 
-interface Selection {
-  productCode: string
-  organizationSlug: string
-  optionId: string
-  startTimeUtc: string
-  endTimeUtc: string
-  durationMinutes?: number | null
-  pricingSelections: Array<{ pricingTierId: string; quantity: number }>
-  addOnSelections?: Array<{ addOnId: string; quantity: number }> | null
-}
-
 export async function createBooking(
   _prev: CheckoutState,
   formData: FormData
@@ -93,10 +83,10 @@ export async function createBooking(
     return { status: 'error', message: 'Your selection was lost. Please pick a departure again.', values }
   }
 
-  let selection: Selection
-  try {
-    selection = JSON.parse(raw) as Selection
-  } catch {
+  // The same reader the page used: checks the shape, and refuses a
+  // selection for any organization but this site's.
+  const selection = readSelection(raw, kongLive.organizationSlug)
+  if (!selection) {
     return { status: 'error', message: 'Your selection could not be read. Please pick a departure again.', values }
   }
 

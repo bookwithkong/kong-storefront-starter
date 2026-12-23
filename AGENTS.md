@@ -53,7 +53,7 @@ shared server, serves one guest's order to the next person who asks.
 Uncached reads cannot be prerendered under `cacheComponents` unless they
 sit inside a `<Suspense>` boundary — the BUILD fails, which is where you
 want to find out. Keep the Kong reads on `app/page.tsx` and
-`app/book/[code]` inside theirs.
+`app/products/[code]` inside theirs.
 
 **Never put the guest token in `localStorage` or a URL.** It can cancel
 and reschedule. It lives in an httpOnly cookie (`lib/guest-session.ts`),

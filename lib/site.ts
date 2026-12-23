@@ -44,4 +44,26 @@ export const site = {
 
   /** The label over the product list. */
   catalogueEyebrow: 'Two ways to sail',
+
+  /**
+   * Product codes to leave off this site, though they stay bookable in
+   * Kong: a private charter you sell by message, a product only partners
+   * sell. Hidden products are missing from the catalogue and the sitemap,
+   * and their pages answer 404.
+   */
+  hiddenProducts: [] as ReadonlyArray<string>,
 } as const
+
+/**
+ * This site's own address, e.g. "https://tours.example.com", with no
+ * trailing slash. Used for canonical links, the sitemap and structured
+ * data, and as the post-payment return (app/checkout/actions.ts).
+ */
+export const siteOrigin = (
+  process.env.NEXT_PUBLIC_SITE_ORIGIN ?? 'http://localhost:3100'
+).replace(/\/+$/, '')
+
+/** Whether a product belongs on this site (see `site.hiddenProducts`). */
+export function isListed(productCode: string): boolean {
+  return !site.hiddenProducts.includes(productCode)
+}

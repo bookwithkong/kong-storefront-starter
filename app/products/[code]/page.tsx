@@ -1,7 +1,9 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { kong, PRODUCT_QUERY, PRODUCTS_QUERY, type ProductSummary } from '@/lib/kong'
+import { kong, PRODUCT_QUERY } from '@/lib/kong'
+import { listProducts } from '@/lib/catalogue'
+import { isListed } from '@/lib/site'
 import { BookingPanelClient } from '@/components/booking-panel-client'
 import type { StarterProduct } from '@/components/booking-panel'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
@@ -22,13 +24,8 @@ import { Gallery } from '@/components/gallery'
  * A code that is not in this list still works; it renders on demand.
  */
 export async function generateStaticParams() {
-  const data = await kong.request<{
-    publicProductsByOrganization: { edges: { node: ProductSummary }[] }
-  }>(PRODUCTS_QUERY, { organizationSlug: kong.organizationSlug })
-
-  return data.publicProductsByOrganization.edges.map(e => ({
-    code: e.node.productCode,
-  }))
+  const { products } = await listProducts()
+  return products.map(p => ({ code: p.productCode }))
 }
 
 /** Real per-page titles, rather than one title for the whole site. */
@@ -38,6 +35,7 @@ export async function generateMetadata({
   params: Promise<{ code: string }>
 }) {
   const { code } = await params
+  if (!isListed(code)) return {}
   const data = await kong.request<{ publicProductDetails: StarterProduct | null }>(
     PRODUCT_QUERY,
     { organizationSlug: kong.organizationSlug, productCode: code }
@@ -114,6 +112,8 @@ function Included({
  */
 async function Product({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params
+  // Left off this site in lib/site.ts, though still bookable in Kong.
+  if (!isListed(code)) notFound()
 
   const data = await kong.request<{ publicProductDetails: StarterProduct | null }>(
     PRODUCT_QUERY,

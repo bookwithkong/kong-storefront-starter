@@ -4,10 +4,9 @@ import {
   describeDuration,
   kong,
   PRODUCT_CARD_QUERY,
-  PRODUCTS_QUERY,
   type ProductCardExtras,
-  type ProductSummary,
 } from '@/lib/kong'
+import { listProducts } from '@/lib/catalogue'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
 import { site } from '@/lib/site'
 import { buttonClass } from '@/components/ui/button'
@@ -25,14 +24,7 @@ import { Price } from '@/components/ui/price'
  * under Website -> Custom site.
  */
 async function Fleet() {
-  const data = await kong.request<{
-    publicProductsByOrganization: {
-      totalCount: number
-      edges: { node: ProductSummary }[]
-    }
-  }>(PRODUCTS_QUERY, { organizationSlug: kong.organizationSlug })
-
-  const products = data.publicProductsByOrganization.edges.map(e => e.node)
+  const { products } = await listProducts()
 
   /*
    * The tagline and inclusions live on the DETAILS type, not the listing,
@@ -205,7 +197,7 @@ async function Fleet() {
                   */}
                   <Price cents={product.cheapestBookableTotalCents} />
                   <Link
-                    href={`/book/${product.productCode}`}
+                    href={`/products/${product.productCode}`}
                     className="group inline-flex items-center gap-2 pb-1 text-[0.9375rem] font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     Check dates

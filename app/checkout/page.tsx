@@ -10,26 +10,17 @@ import { SiteFooter, SiteHeader } from '@/components/site-chrome'
 import { ButtonLink } from '@/components/ui/button'
 import { CheckoutForm } from './checkout-form'
 import { LOCALE } from '@/lib/locale'
+import { readSelection } from '@/lib/selection'
 
 /*
- * The guest's selection arrives in the query string, because that is what
- * `buildCheckoutUrl` is for — your routing, not Kong's.
+ * The guest's selection arrives in the query string as `d`: from this
+ * site's booking panel, or from a link Kong sent (see lib/selection.ts).
  *
  * Treat it as untrusted. It came from a URL the guest can edit, so the
  * price below is QUOTED FROM KONG rather than read from the link, and the
  * order is priced again by Kong when it is created. A total carried in a
  * query string is a number anybody can type.
  */
-interface Selection {
-  productCode: string
-  organizationSlug: string
-  optionId: string
-  startTimeUtc: string
-  endTimeUtc: string
-  durationMinutes?: number | null
-  pricingSelections?: Array<{ pricingTierId: string; quantity: number }>
-  addOnSelections?: Array<{ addOnId: string; quantity: number }> | null
-}
 
 export const metadata = { title: 'Checkout' }
 export const instant = false
@@ -53,14 +44,9 @@ export default async function CheckoutPage({
 }) {
   const { d } = await searchParams
 
-  let selection: Selection | null = null
-  try {
-    selection = d ? (JSON.parse(d) as Selection) : null
-  } catch {
-    selection = null
-  }
+  const selection = readSelection(d, kong.organizationSlug)
 
-  if (!selection?.productCode) {
+  if (!selection) {
     return (
       <>
         <SiteHeader />
@@ -135,7 +121,7 @@ export default async function CheckoutPage({
       <SiteHeader />
       <main className="mx-auto max-w-6xl px-6 py-14 lg:py-20">
         <Link
-          href={`/book/${selection.productCode}`}
+          href={`/products/${selection.productCode}`}
           className="eyebrow text-muted transition-colors hover:text-accent"
         >
           &larr; Back to the tour
@@ -150,7 +136,9 @@ export default async function CheckoutPage({
 
         <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_23rem] lg:items-start lg:gap-16">
           <CheckoutForm
-            selection={d ?? ''}
+            // Re-encoded as plain JSON, whichever form the link used, so
+            // the action reads one format.
+            selection={JSON.stringify(selection)}
             productName={productName}
             questions={questions}
           />

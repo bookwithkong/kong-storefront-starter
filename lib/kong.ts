@@ -26,7 +26,7 @@ export const kong = createStorefrontClient({
    *
    * 1. `cacheComponents` refuses to prerender a route that reads uncached
    *    data outside a `<Suspense>` boundary — it fails the BUILD, which is
-   *    the right place to find out. `app/page.tsx` and `app/book/[code]`
+   *    the right place to find out. `app/page.tsx` and `app/products/[code]`
    *    put their Kong reads inside one, so the shell is still static and
    *    only the data streams.
    * 2. Every visitor's page view now reaches Kong from THIS server, so
