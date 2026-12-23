@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Fraunces, IBM_Plex_Sans } from 'next/font/google'
 import Script from 'next/script'
-import { site } from '@/lib/site'
+import { site, siteOrigin } from '@/lib/site'
 import './globals.css'
 
 /*
@@ -37,11 +37,15 @@ const sans = IBM_Plex_Sans({
 const STOREFRONT_ORIGIN = process.env.NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN
 
 export const metadata: Metadata = {
+  // Makes every relative URL in metadata (canonical links, Open Graph
+  // images) absolute, on this site's own address.
+  metadataBase: new URL(siteOrigin),
   title: {
     default: site.name,
     template: `%s · ${site.name}`,
   },
   description: site.description,
+  openGraph: { siteName: site.name, type: 'website' },
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

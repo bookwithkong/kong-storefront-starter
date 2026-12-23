@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { kong, PRODUCT_QUERY } from '@/lib/kong'
 import { listProducts } from '@/lib/catalogue'
-import { isListed } from '@/lib/site'
+import { isListed, site, siteOrigin } from '@/lib/site'
+import { JsonLd } from '@/components/json-ld'
 import { BookingPanelClient } from '@/components/booking-panel-client'
 import type { StarterProduct } from '@/components/booking-panel'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
@@ -42,12 +43,17 @@ export async function generateMetadata({
   )
   const product = data.publicProductDetails
   if (!product) return {}
+  const description = product.shortDescription ?? product.tagline ?? undefined
   return {
     title: product.name,
-    description: product.shortDescription ?? product.tagline ?? undefined,
-    openGraph: product.heroImageUrl
-      ? { images: [{ url: product.heroImageUrl }] }
-      : undefined,
+    description,
+    alternates: { canonical: `/products/${code}` },
+    openGraph: {
+      title: product.name,
+      description,
+      url: `/products/${code}`,
+      ...(product.heroImageUrl ? { images: [{ url: product.heroImageUrl }] } : {}),
+    },
   }
 }
 
@@ -137,6 +143,19 @@ async function Product({ params }: { params: Promise<{ code: string }> }) {
 
   return (
     <>
+      {/* What the page shows, for search engines and AI assistants. */}
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'TouristTrip',
+          name: product.name,
+          description:
+            product.shortDescription ?? product.tagline ?? product.description ?? undefined,
+          url: `${siteOrigin}/products/${code}`,
+          ...(product.heroImageUrl ? { image: product.heroImageUrl } : {}),
+          provider: { '@type': 'Organization', name: site.name, url: `${siteOrigin}/` },
+        }}
+      />
       <section className="relative isolate flex min-h-[26rem] items-end overflow-hidden bg-deep lg:min-h-[34rem]">
         {product.heroImageUrl && (
           <img

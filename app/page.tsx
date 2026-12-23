@@ -8,7 +8,8 @@ import {
 } from '@/lib/kong'
 import { listProducts } from '@/lib/catalogue'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
-import { site } from '@/lib/site'
+import { site, siteOrigin } from '@/lib/site'
+import { JsonLd } from '@/components/json-ld'
 import { buttonClass } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/reveal'
 import { Price } from '@/components/ui/price'
@@ -255,9 +256,22 @@ async function Fleet() {
  * blocks the whole response on Kong. That would have made every visitor
  * wait on a Singapore round trip before seeing a single pixel.
  */
+export const metadata = { alternates: { canonical: '/' } }
+
 export default function HomePage() {
   return (
     <>
+      {/* Who runs the site, for search engines and AI assistants. */}
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@type': 'TravelAgency',
+          name: site.name,
+          description: site.description,
+          url: `${siteOrigin}/`,
+          address: { '@type': 'PostalAddress', addressLocality: site.location },
+        }}
+      />
       <SiteHeader overlay />
       <Suspense fallback={<FleetFallback />}>
         <Fleet />
