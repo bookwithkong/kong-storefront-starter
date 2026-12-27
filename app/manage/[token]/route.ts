@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server'
+import type { NextRequest } from 'next/server'
 import { kongLive } from '@/lib/kong'
 import { setGuestToken } from '@/lib/guest-session'
 
@@ -27,7 +27,13 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> }
 ) {
   const { token } = await params
-  const destination = new URL('/manage', request.url)
+  /*
+    Only the path and query are used, and the redirect stays relative.
+    Behind a proxy (Render, OpenNext) `request.url` carries the server's
+    own address, e.g. http://localhost:10000, and an absolute redirect
+    built from it sends the guest there.
+  */
+  const destination = new URL('/manage', 'http://site.invalid')
   /*
     Kept: Kong's payment callback sends a guest here as
     `/manage/<token>?status=…` when the site declared no return URL, and
@@ -57,8 +63,12 @@ export async function GET(
     destination.searchParams.set('link', 'expired')
   }
 
-  const response = NextResponse.redirect(destination, 303)
-  response.headers.set('cache-control', 'no-store')
-  response.headers.set('referrer-policy', 'no-referrer')
-  return response
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: destination.pathname + destination.search,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    },
+  })
 }
