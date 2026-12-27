@@ -30,9 +30,9 @@ Two things to know before you judge it:
   request after a quiet spell can take up to a minute to wake. That is the
   host, not the template.
 
-It is an ordinary Next.js app, so it runs anywhere Next runs — Render,
-Vercel, Netlify, Railway, Fly, or your own box. See [Deploying
-it](#deploying-it).
+Kong hosts it for you: see [Hosting it on Kong](#hosting-it-on-kong). It
+is also an ordinary Next.js app, so it runs anywhere Next runs. See the
+[appendix](#appendix-hosting-it-yourself).
 
 ## Point it at your organization
 
@@ -115,124 +115,50 @@ variable first, so one deployment can be rebranded without a code change.
 Then `app/globals.css` for colour and type, and `app/icon.svg` for the
 favicon. See *Restyling it* below.
 
-## Deploying it
+## Hosting it on Kong
 
-It is an ordinary Next.js app, so anywhere that runs Next will do. Two
-things narrow the field, and they are worth knowing before you pick:
+Kong hosts custom sites itself, on the same addresses as its own sites:
+the live address, a preview link, and a custom domain when one is
+connected. This repository is ready for it as it is. Kong's shared deploy,
+[kong-site-deploy](https://github.com/bookwithkong/kong-site-deploy),
+uses this repository's defaults:
 
-**It needs a real Node runtime, not static file hosting.** Checkout creates
-the order through a Server Action, the guest area is rendered per request,
-and the catalogue is fetched live on every request. A static export breaks
-all three — and would also break the photographs, because Kong's signed
-image urls expire an hour after the build. Any plan advertised as "static
-site hosting" is the wrong one.
+| Step | Command |
+|---|---|
+| install | `npm ci` |
+| check | `npm run typecheck && npm run lint` |
+| build | `npm run build:kong` (OpenNext, then `wrangler deploy --dry-run` into `.kong/worker`) |
 
-**Host near Kong.** The Storefront API runs in **Singapore**. Every
-server-rendered page and every checkout makes its Kong calls from your
-server, so a host in Virginia adds a Pacific round trip to the one request
-a guest is waiting on. Pick the closest region your provider offers.
+`.github/workflows/deploy-to-kong.yml` runs it on every push to `main`.
+To turn it on, in your GitHub repository's settings:
 
-| Host | Free tier | Pros | Cons |
-|---|---|---|---|
-| **Vercel** | Hobby — **non-commercial only** | Next.js is their own framework, so nothing needs configuring. Partial prerendering, ISR and Server Actions are all first-class. Fastest path from repo to url. | Selling tours is commercial use, so a real storefront needs Pro — see below. Functions default to US East, away from Kong. |
-| **Render** | Yes, and no commercial restriction | A `render.yaml` ships in this repo, so setup is three clicks. Singapore region available. The free tier is genuinely usable for showing people. | Free instances sleep after about 15 minutes idle and take a while to wake. Render's own docs say the free tier is not for production. |
-| **Hostinger** | None — 30-day money-back instead | Cheap, predictable monthly cost. Full control of the box, Singapore datacentre, and a managed Node option if you would rather not run one. | Shared plans cannot run this at all; you need VPS or Node.js hosting. On a plain VPS you own the updates, the process manager and the certificates. Introductory prices renew higher. |
+1. **Make a deploy token.** In the Kong dashboard, signed in to the
+   operator's organization: **Website → Site**, custom site settings,
+   **Deploy tokens**. It is shown once.
+2. **Store it** as the Actions secret `KONG_DEPLOY_TOKEN`. The token
+   decides which organization's site the deploy reaches.
+3. **Set the Actions variable `KONG_ENVIRONMENT`** to `production`, or to
+   `staging` for a token from Kong's staging dashboard. Until it is set
+   the job is skipped, so a fresh clone does not fail its first push.
+4. **Push to `main`**, or run the workflow by hand from the Actions tab.
+   The run's summary shows the deploy's status and address.
 
-**If you are only showing it to someone, Render's free tier is the one.**
-It is the only one of the three that is both free and unrestricted, which is
-why the [demo above](#see-it-running) runs there. **If you are actually
-selling, pick on region and operating cost** — Vercel Pro for the least
-work, Hostinger for the lowest predictable bill.
+A deploy reaches guests only once the operator's live site is set to the
+custom site in Kong. Until then it is on the preview link.
 
-Netlify, Railway, Fly and your own box are equally fine; they are just not
-documented here.
+**What Kong provides at runtime:** `KONG_API_ORIGIN` and
+`KONG_ORGANIZATION_SLUG`, to the server only. The shared deploy builds
+with no environment, so every `NEXT_PUBLIC_*` value falls back to its
+default in code. Change the defaults in `lib/site.ts` and `lib/kong.ts`
+for now.
 
-### Render
+`open-next.config.ts` and `wrangler.jsonc` are build configuration only.
+Kong decides the Worker's bindings, variables and routes, and ignores
+anything else set there. Check a build locally before pushing:
 
-A `render.yaml` ships in this repo, so:
-
-1. Push this to your own GitHub repository.
-2. In Render, **New → Blueprint**, point it at the repo, and approve.
-3. Set the environment variables from the table above in the dashboard.
-
-Render builds with `npm run build` and serves with `npm run start`. The
-free instance type sleeps after about fifteen minutes of inactivity and can
-take up to a minute to wake, which is fine for showing someone and not for
-a real storefront — move to a paid instance before you advertise it.
-
-The [demo above](#see-it-running) is this repository deployed exactly this
-way, on the free plan, so what you get from these three steps is what you
-are looking at.
-
-### Vercel
-
-`npx vercel` from this directory, or import the repository at
-vercel.com/new. Next.js is Vercel's own framework, so nothing needs
-configuring; add the environment variables and deploy. Partial prerendering
-and streaming are native there.
-
-**The free Hobby plan does not cover this.** Vercel's
-[fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
-restrict Hobby to non-commercial personal use, and taking payment from
-visitors is their own example of commercial use — which is the entire point
-of this template. Commercial deployments need Pro, and Vercel reserves the
-right to remove a Hobby deployment without notice. Use Hobby to try it;
-upgrade before you take a booking.
-
-One thing is worth configuring. Vercel runs functions in **Washington DC**
-by default, and Kong is in Singapore — so checkout, the guest area and every
-catalogue regeneration would cross the Pacific. Add a `vercel.json`:
-
-```json
-{ "regions": ["sin1"] }
+```bash
+npm run typecheck && npm run lint && npm run build:kong
 ```
-
-Use whichever region is nearest you if your operator is elsewhere.
-
-### Hostinger
-
-Hostinger runs this on its
-[VPS or Node.js](https://www.hostinger.com/nodejs-hosting) plans, which give
-you a real Node runtime, SSR, ISR and API routes. Point the plan at your
-repository, set Node 20+, build with `npm run build` and serve with
-`npm run start`. Choose the Singapore datacentre if Kong is your backend.
-
-There is no free tier — the trial is a 30-day money-back guarantee rather
-than a free plan, so budget for it from day one. The advertised price is
-also an introductory rate on a long commitment and renews higher; check the
-renewal figure, not the headline, before comparing it with Render or Vercel.
-
-**Not on shared hosting.** Hostinger's shared plans do not run a persistent
-Node process — they can host a static export, which this app cannot produce
-for the reasons above. If you are on a shared plan today, this needs an
-upgrade rather than a workaround.
-
-### Netlify, Railway, Fly, your own box
-
-All fine. The only requirements are Node 20+, `npm run build`, and
-`npm run start`.
-
-### After it is up — two things, in this order
-
-**1. Declare the deployed origin in Kong.** Website → Custom site, exactly
-as it appears in the browser (`https://tours.example.com`, no trailing
-slash). Until you do, availability and prices work but checkout refuses
-the booking's return address.
-
-**2. Set `NEXT_PUBLIC_SITE_ORIGIN` to the same value.** It is the
-post-payment return destination, and a mismatch does not degrade quietly
-— the booking fails.
-
-A useful order of operations: deploy, copy the real URL, declare it in
-Kong, set the variable, redeploy.
-
-### Your own domain
-
-Point a CNAME at your host and add the domain there — all three above
-issue certificates automatically. Then **redo both steps above with the
-new origin**, because `https://tours.example.com` and
-`https://my-site.onrender.com` are different origins and Kong knows the
-difference.
 
 ## Remembering past bookings
 
@@ -289,6 +215,10 @@ lib/
   kong.ts                     TWO clients — see below. Server only
   money.ts                    prices with their currency, for server and browser
   guest-session.ts            the guest's token, in an httpOnly cookie
+open-next.config.ts           Kong hosting build (OpenNext); build config only
+wrangler.jsonc                Kong hosting build (Worker bundle); build config only
+.github/workflows/
+  deploy-to-kong.yml          Kong's shared deploy, on every push to main
 ```
 
 ### What is yours and what is the package's
@@ -428,3 +358,124 @@ A payment form of your own (Kong's payment page takes the card), liability
 waivers, booking questions asked per guest (questions asked once per
 booking are), and review collection. Everything else a guest-facing
 booking site needs is here.
+
+## Appendix: hosting it yourself
+
+Kong hosting (above) is the supported path. The site is also an ordinary
+Next.js app, so anywhere that runs Next will do, with `npm run build` and
+`npm run start` and the environment variables from the table at the top.
+Two things narrow the field, and they are worth knowing before you pick:
+
+**It needs a real Node runtime, not static file hosting.** Checkout creates
+the order through a Server Action, the guest area is rendered per request,
+and the catalogue is fetched live on every request. A static export breaks
+all three — and would also break the photographs, because Kong's signed
+image urls expire an hour after the build. Any plan advertised as "static
+site hosting" is the wrong one.
+
+**Host near Kong.** The Storefront API runs in **Singapore**. Every
+server-rendered page and every checkout makes its Kong calls from your
+server, so a host in Virginia adds a Pacific round trip to the one request
+a guest is waiting on. Pick the closest region your provider offers.
+
+| Host | Free tier | Pros | Cons |
+|---|---|---|---|
+| **Vercel** | Hobby — **non-commercial only** | Next.js is their own framework, so nothing needs configuring. Partial prerendering, ISR and Server Actions are all first-class. Fastest path from repo to url. | Selling tours is commercial use, so a real storefront needs Pro — see below. Functions default to US East, away from Kong. |
+| **Render** | Yes, and no commercial restriction | A plain Node web service, set up in a few clicks. Singapore region available. The free tier is genuinely usable for showing people. | Free instances sleep after about 15 minutes idle and take a while to wake. Render's own docs say the free tier is not for production. |
+| **Hostinger** | None — 30-day money-back instead | Cheap, predictable monthly cost. Full control of the box, Singapore datacentre, and a managed Node option if you would rather not run one. | Shared plans cannot run this at all; you need VPS or Node.js hosting. On a plain VPS you own the updates, the process manager and the certificates. Introductory prices renew higher. |
+
+**If you are only showing it to someone, Render's free tier is the one.**
+It is the only one of the three that is both free and unrestricted, which is
+why the [demo above](#see-it-running) runs there. **If you are actually
+selling, pick on region and operating cost** — Vercel Pro for the least
+work, Hostinger for the lowest predictable bill.
+
+Netlify, Railway, Fly and your own box are equally fine; they are just not
+documented here.
+
+### Render
+
+1. Push this to your own GitHub repository.
+2. In Render, **New → Web Service**, point it at the repo, runtime Node,
+   region Singapore, build command `npm ci && npm run build`, start
+   command `npm run start`.
+3. Set the environment variables from the table at the top.
+
+Render builds with `npm run build` and serves with `npm run start`. The
+free instance type sleeps after about fifteen minutes of inactivity and can
+take up to a minute to wake, which is fine for showing someone and not for
+a real storefront — move to a paid instance before you advertise it.
+
+The [demo above](#see-it-running) is this repository deployed exactly this
+way, on the free plan, so what you get from these three steps is what you
+are looking at. It does not use Kong hosting.
+
+### Vercel
+
+`npx vercel` from this directory, or import the repository at
+vercel.com/new. Next.js is Vercel's own framework, so nothing needs
+configuring; add the environment variables and deploy. Partial prerendering
+and streaming are native there.
+
+**The free Hobby plan does not cover this.** Vercel's
+[fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines)
+restrict Hobby to non-commercial personal use, and taking payment from
+visitors is their own example of commercial use — which is the entire point
+of this template. Commercial deployments need Pro, and Vercel reserves the
+right to remove a Hobby deployment without notice. Use Hobby to try it;
+upgrade before you take a booking.
+
+One thing is worth configuring. Vercel runs functions in **Washington DC**
+by default, and Kong is in Singapore — so checkout, the guest area and every
+catalogue regeneration would cross the Pacific. Add a `vercel.json`:
+
+```json
+{ "regions": ["sin1"] }
+```
+
+Use whichever region is nearest you if your operator is elsewhere.
+
+### Hostinger
+
+Hostinger runs this on its
+[VPS or Node.js](https://www.hostinger.com/nodejs-hosting) plans, which give
+you a real Node runtime, SSR, ISR and API routes. Point the plan at your
+repository, set Node 20+, build with `npm run build` and serve with
+`npm run start`. Choose the Singapore datacentre if Kong is your backend.
+
+There is no free tier — the trial is a 30-day money-back guarantee rather
+than a free plan, so budget for it from day one. The advertised price is
+also an introductory rate on a long commitment and renews higher; check the
+renewal figure, not the headline, before comparing it with Render or Vercel.
+
+**Not on shared hosting.** Hostinger's shared plans do not run a persistent
+Node process — they can host a static export, which this app cannot produce
+for the reasons above. If you are on a shared plan today, this needs an
+upgrade rather than a workaround.
+
+### Netlify, Railway, Fly, your own box
+
+All fine. The only requirements are Node 20+, `npm run build`, and
+`npm run start`.
+
+### After it is up: two things, in this order
+
+**1. Declare the deployed origin in Kong.** Website → Custom site, exactly
+as it appears in the browser (`https://tours.example.com`, no trailing
+slash). Until you do, availability and prices work but checkout refuses
+the booking's return address.
+
+**2. Set `NEXT_PUBLIC_SITE_ORIGIN` to the same value.** It is the
+post-payment return destination, and a mismatch does not degrade quietly
+— the booking fails.
+
+A useful order of operations: deploy, copy the real URL, declare it in
+Kong, set the variable, redeploy.
+
+### Your own domain
+
+Point a CNAME at your host and add the domain there — all three above
+issue certificates automatically. Then **redo both steps above with the
+new origin**, because `https://tours.example.com` and
+`https://my-site.onrender.com` are different origins and Kong knows the
+difference.

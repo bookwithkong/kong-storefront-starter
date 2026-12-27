@@ -12,9 +12,15 @@ preferences; each one is a bug that has already happened.
 
 ```bash
 npm run verify     # typecheck, lint and a production build
+npm run build:kong # the build Kong hosting deploys; run it too when you
+                   # change dependencies, config or anything server-side
 ```
 
-Run it before you claim to be finished. A dev server that renders is not
+Run them before you claim to be finished. `typecheck` runs `next typegen`
+first: Next's route types (`LayoutProps`, `PageProps`) do not exist until
+it has, and a fresh clone fails `tsc` without them. Kong's shared deploy
+runs `npm run typecheck && npm run lint`, then `npm run build:kong`, so a
+site that fails either does not deploy. A dev server that renders is not
 evidence: several of the rules below fail only in a production build, only
 on a second visitor, or only in another timezone.
 

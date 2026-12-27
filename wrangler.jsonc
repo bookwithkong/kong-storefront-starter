@@ -1,0 +1,20 @@
+/**
+ * Build config only. This site is never deployed with `wrangler deploy`:
+ * `npm run build:kong` uses `wrangler deploy --dry-run` to bundle it, and
+ * the GitHub Action uploads the bundle through Kong's deploy API. Kong
+ * decides the bindings, vars and routes; anything set here beyond the
+ * entry point, compatibility settings and assets directory is ignored.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "kong-storefront-starter",
+  "compatibility_date": "2026-12-01",
+  // Kong always adds global_fetch_strictly_public; it is here so local
+  // runs behave the same way.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  }
+}

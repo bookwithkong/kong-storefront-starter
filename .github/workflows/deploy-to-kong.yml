@@ -1,0 +1,35 @@
+# Deploy to Kong hosting on every push to main, through Kong's shared
+# custom-site deploy: https://github.com/bookwithkong/kong-site-deploy
+#
+# It installs, checks (npm run typecheck && npm run lint) and builds
+# (npm run build:kong) this site, then uploads it through Kong's deploy API.
+# Nothing here talks to the hosting provider; Kong does that.
+#
+# To turn it on, in this repository's GitHub settings:
+#
+# 1. Secret KONG_DEPLOY_TOKEN: a deploy token made in the Kong dashboard,
+#    signed in to the operator's organization (Website > Site, custom site
+#    settings, Deploy tokens). The token decides which site this reaches.
+# 2. Variable KONG_ENVIRONMENT: `production`, or `staging` for a token made
+#    in Kong's staging dashboard.
+#
+# Until KONG_ENVIRONMENT is set the job is skipped, so a fresh clone does
+# not fail on its first push.
+name: Deploy to Kong
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: vars.KONG_ENVIRONMENT != ''
+    uses: bookwithkong/kong-site-deploy/.github/workflows/deploy.yml@v1
+    with:
+      environment: ${{ vars.KONG_ENVIRONMENT }}
+    secrets:
+      KONG_DEPLOY_TOKEN: ${{ secrets.KONG_DEPLOY_TOKEN }}

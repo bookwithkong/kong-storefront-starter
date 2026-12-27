@@ -46,3 +46,9 @@ next-env.d.ts
 
 # Lavish review artifacts — local working files, not part of the template.
 .lavish/
+
+# Kong hosting build output (npm run build:kong)
+.open-next/
+.wrangler/
+.dev.vars
+.kong/
