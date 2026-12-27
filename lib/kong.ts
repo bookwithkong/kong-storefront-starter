@@ -1,5 +1,14 @@
 import { createStorefrontClient, KONG_API_ORIGIN } from '@bookwithkong/storefront'
-import { LOCALE } from '@/lib/locale'
+
+/**
+ * The one Kong this site talks to, read on the server only.
+ *
+ * Kong hosting sets KONG_API_ORIGIN; a local `.env` can point it at
+ * staging. The browser never sees it: the booking panel reaches Kong
+ * through this site's own /kong/graphql relay, which uses this same value,
+ * so the page and the panel cannot end up on different Kongs.
+ */
+export const KONG_ORIGIN = (process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.production).replace(/\/+$/, '')
 
 /**
  * One client for the whole site.
@@ -11,7 +20,7 @@ import { LOCALE } from '@/lib/locale'
  */
 export const kong = createStorefrontClient({
   organizationSlug: process.env.KONG_ORGANIZATION_SLUG ?? 'your-slug',
-  origin: process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.production,
+  origin: KONG_ORIGIN,
 
   /**
    * Catalogue reads, and NOT cached.
@@ -52,7 +61,7 @@ export const kong = createStorefrontClient({
  */
 export const kongLive = createStorefrontClient({
   organizationSlug: process.env.KONG_ORGANIZATION_SLUG ?? 'your-slug',
-  origin: process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.production,
+  origin: KONG_ORIGIN,
   fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
 })
 
@@ -274,34 +283,9 @@ export interface CheckoutSummary {
 }
 
 /**
- * Cents to something a guest reads, WITH its currency.
- *
- * The currency is not decoration. A booking page that says "from 2,700"
- * and means ringgit, to a reader who assumes dollars, has misquoted the
- * price by a factor of four — so the symbol travels with the number
- * everywhere, and there is no variant of this helper that omits it.
- *
- * `Intl.NumberFormat` also picks the right number of decimal places per
- * currency, which a hardcoded `.toFixed(2)` cannot: JPY has none.
- *
- * NEXT_PUBLIC_ so the same helper works in the browser panel and on the
- * server. Kong returns the operator's currency on the organization too —
- * read it from there instead if you sell for more than one operator.
+ * Prices are formatted by `lib/money.ts`. Re-exported here for the server
+ * files that already import it from this module. Browser code must import
+ * it from `@/lib/money` instead: importing anything from this file puts
+ * the server's Kong clients in the browser bundle.
  */
-const CURRENCY = process.env.NEXT_PUBLIC_KONG_CURRENCY ?? 'USD'
-
-const currencyFormat = new Intl.NumberFormat(LOCALE, {
-  style: 'currency',
-  currency: CURRENCY,
-  // MYR reads as "RM 250" rather than the code "MYR 250", which is
-  // correct but not what anyone in the market reads. Every other currency
-  // keeps its full symbol, so USD reads as "US$150" rather than a bare "$"
-  // that a guest from Singapore or Australia would take for their own
-  // dollar.
-  currencyDisplay: CURRENCY === 'MYR' ? 'narrowSymbol' : 'symbol',
-  // "RM 250", not "RM 250.00". A price with cents keeps them.
-  trailingZeroDisplay: 'stripIfInteger',
-})
-
-export const money = (cents: number | null | undefined) =>
-  cents == null ? null : currencyFormat.format(cents / 100)
+export { money } from '@/lib/money'

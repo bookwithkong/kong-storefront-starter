@@ -1,8 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  KONG_API_ORIGIN,
   createStorefrontClient,
   getCalendarDate,
   getCurrentYearMonthInTimezone,
@@ -14,7 +13,8 @@ import {
   type PricingTierLike,
 } from '@bookwithkong/storefront'
 import { useBooking } from '@bookwithkong/storefront/react'
-import { money, type ProductImage } from '@/lib/kong'
+import { money } from '@/lib/money'
+import type { ProductImage } from '@/lib/kong'
 import { cn } from '@/lib/cn'
 import { Button, buttonClass } from '@/components/ui/button'
 import { Calendar, CalendarSkeleton } from '@/components/ui/calendar'
@@ -64,19 +64,25 @@ export interface StarterProduct extends BookingProductLike {
 }
 
 /**
- * A browser-side client.
+ * A browser-side client, through this site's own relay.
  *
- * NEXT_PUBLIC_ so it is inlined into the bundle. This is the pathway that
- * needs a declared origin in Kong (Website -> Custom site), and in return
- * each guest reaches Kong from their own address — so rate limiting and
- * geography are per guest rather than per server.
+ * Every call goes to `/kong/graphql` on whatever address the guest opened
+ * (see app/kong/graphql/route.ts), and the server passes it to the same
+ * Kong it renders the page from. So there is no API origin in the bundle,
+ * nothing to declare in Kong for CORS, and the panel cannot quote from one
+ * Kong while checkout orders on another.
+ *
+ * `origin` is required by the type and unused once `endpoint` is set, so
+ * it is left empty on purpose. A relative endpoint is fine: this client
+ * only ever runs in the browser.
  *
  * Keep it at module scope: a client built inside the component would be a
  * new object every render, and `useBooking` wants stable inputs.
  */
 const browserKong = createStorefrontClient({
   organizationSlug: process.env.NEXT_PUBLIC_KONG_ORGANIZATION_SLUG ?? 'your-slug',
-  origin: process.env.NEXT_PUBLIC_KONG_API_ORIGIN ?? KONG_API_ORIGIN.production,
+  origin: '',
+  endpoint: '/kong/graphql',
 })
 
 const ORGANIZATION: BookingOrganizationLike = {
@@ -108,12 +114,40 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
   // No `now` passed: this component only ever renders in the browser, so
   // there is one clock and nothing to disagree with. Pass `now` if you
   // server-render the panel — see the package README.
+  /*
+   * Whether the LATEST availability read failed.
+   *
+   * `useBooking` catches a failed read and simply clears the slots, so on
+   * its own an outage, a misconfigured site or a blocked request looks
+   * exactly like a sold-out month. That is the worst thing to tell a guest
+   * who wanted to book. So the read is wrapped here: a failure is
+   * remembered and shown as an error, and only the most recent call may
+   * set it, so a slow failure cannot overwrite a newer success.
+   */
+  const [availabilityFailed, setAvailabilityFailed] = useState(false)
+  const availabilityCall = useRef(0)
+  const fetchAvailability = useCallback<typeof browserKong.availability>(
+    async (...args) => {
+      const call = ++availabilityCall.current
+      try {
+        const result = await browserKong.availability(...args)
+        if (call === availabilityCall.current) setAvailabilityFailed(false)
+        return result
+      } catch (error) {
+        console.error('[booking panel] availability failed', error)
+        if (call === availabilityCall.current) setAvailabilityFailed(true)
+        throw error
+      }
+    },
+    []
+  )
+
   const booking = useBooking({
     product,
     initialOptionId,
     organization: ORGANIZATION,
     organizationSlug: browserKong.organizationSlug,
-    fetchAvailability: browserKong.availability,
+    fetchAvailability,
     fetchQuote: browserKong.quote,
     // Your routing, not Kong's. Send the guest wherever your checkout is.
     buildCheckoutUrl: selection =>
@@ -225,7 +259,9 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
       ? ''
       : booking.selectedDate && timesForDay.length > 0
         ? `${timesForDay.length} departure${timesForDay.length === 1 ? '' : 's'} on ${spokenDate(booking.selectedDate)}.`
-        : availableDates.size === 0
+        : availabilityFailed
+          ? 'Availability could not be loaded.'
+          : availableDates.size === 0
           ? 'No departures this month.'
           : `${availableDates.size} day${availableDates.size === 1 ? '' : 's'} available this month.`
 
@@ -482,10 +518,32 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
                   busy={booking.isLoadingTimeslots}
                 />
 
-                {availableDates.size === 0 && (
-                  <p className="mt-4 text-center text-[0.9375rem] text-muted">
-                    No departures this month. Try the next one.
-                  </p>
+                {/*
+                  An error is not a sold-out month. Saying "no departures"
+                  when the read failed turns a guest away from a boat with
+                  seats on it. Reload starts the read again; the hook will
+                  not repeat a read it has already made for this month.
+                */}
+                {availabilityFailed && !booking.isLoadingTimeslots ? (
+                  <div role="alert" className="mt-4 text-center text-[0.9375rem]">
+                    <p className="text-foreground">
+                      We couldn&rsquo;t load availability just now.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="mt-2 font-medium underline underline-offset-4"
+                    >
+                      Try again
+                    </button>
+                  </div>
+                ) : (
+                  !booking.isLoadingTimeslots &&
+                  availableDates.size === 0 && (
+                    <p className="mt-4 text-center text-[0.9375rem] text-muted">
+                      No departures this month. Try the next one.
+                    </p>
+                  )
                 )}
 
                 {booking.selectedDate && timesForDay.length > 0 && (

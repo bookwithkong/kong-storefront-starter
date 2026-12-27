@@ -18,7 +18,7 @@ npm run dev                  # http://localhost:3100
 
 This repository, unmodified, pointed at a real operator's catalogue. Open a
 cruise from the front page and pick a date: the booking panel fetches live
-availability and a real quote from your browser, which is the part a
+availability and a real quote as you click, which is the part a
 screenshot cannot show you. The photographs open in a lightbox, and on a
 phone the price follows you down the page.
 
@@ -49,17 +49,19 @@ Everything environment-specific lives in `.env.local`:
 | `NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN` | where the chat assistant is served from. Remove to drop it |
 | `KONG_API_ORIGIN` | omit for production; set it to target staging |
 
-### Two things you must declare in Kong
+### What you must declare in Kong
 
-Under **Website → Custom site**, add this site's origin (e.g.
-`https://tours.example.com`, or `http://localhost:3100` in development).
-It authorises two separate things:
+Under **Website → Custom site**, add the address in `NEXT_PUBLIC_SITE_ORIGIN`
+(e.g. `https://tours.example.com`, or `http://localhost:3100` in
+development). It is **the post-payment return**: an undeclared `returnUrl`
+**fails the booking** rather than being ignored, because a redirect target
+that silently did not apply is an open redirect.
 
-1. **browser calls** — the booking panel fetches availability and prices
-   from the guest's browser, and Kong answers an undeclared origin with 403.
-2. **the post-payment return** — an undeclared `returnUrl` **fails the
-   booking** rather than being ignored, because a redirect target that
-   silently did not apply is an open redirect.
+The booking panel needs nothing declared. It asks for availability and
+prices at this site's own `/kong/graphql`
+(`app/kong/graphql/route.ts`), which passes the query to the same Kong the
+server uses. So the panel works on every address the site answers on, and
+cannot quote from a different Kong than the one checkout orders on.
 
 Under **Settings → Organization settings → Advanced → Features**, turn on
 **Guest Self-Management** if you want guests to cancel and move their own
@@ -72,9 +74,9 @@ Kong's site base, the copy live operator sites are built from, was proven
 on real operators with real payments. This is the order that worked:
 
 1. **Declare `http://localhost:3100` in Kong** (Website → Custom site)
-   before running the site locally against a real account. Without it the
-   calendar shows no dates and checkout fails with "returnUrl origin … is
-   not declared".
+   before running the site locally against a real account. Without it
+   checkout fails with "returnUrl origin … is not declared". The calendar
+   works either way.
 2. **Prove booking before designing.** On a phone, book one product with
    a real card and check the booking appears in the operator's Kong
    account and the payment in their payment account. Do one product of
@@ -214,8 +216,8 @@ All fine. The only requirements are Node 20+, `npm run build`, and
 
 **1. Declare the deployed origin in Kong.** Website → Custom site, exactly
 as it appears in the browser (`https://tours.example.com`, no trailing
-slash). Until you do, the booking panel gets a 403 from the guest's
-browser and the page looks broken for everyone but you.
+slash). Until you do, availability and prices work but checkout refuses
+the booking's return address.
 
 **2. Set `NEXT_PUBLIC_SITE_ORIGIN` to the same value.** It is the
 post-payment return destination, and a mismatch does not degrade quietly
@@ -271,11 +273,12 @@ app/
   page.tsx                    catalogue — server-rendered, streamed, uncached
   products/[code]/page.tsx    one product; the booking panel is the only client part
   checkout/                   guest details -> createOrder (a Server Action), then payment
+  kong/graphql/route.ts       the booking panel's relay to Kong: queries only, no-store
   manage/                     find a booking, see it, cancel it
   manage/reschedule/[ref]/    pick a new departure
 components/
   ui/                         button, field, callout, reveal, sticky bar
-  booking-panel.tsx           the only component that talks to Kong from the browser
+  booking-panel.tsx           the only component that asks Kong anything from the browser, through /kong/graphql
   gallery.tsx                 the photographs, and the lightbox they open in
   itinerary.tsx faqs.tsx prose.tsx
 lib/
@@ -283,7 +286,8 @@ lib/
   catalogue.ts                the products this site sells
   selection.ts                reads a checkout link, yours or Kong's
   locale.ts                   the one locale dates and prices use
-  kong.ts                     TWO clients — see below
+  kong.ts                     TWO clients — see below. Server only
+  money.ts                    prices with their currency, for server and browser
   guest-session.ts            the guest's token, in an httpOnly cookie
 ```
 
@@ -296,7 +300,7 @@ and this repository is mostly a demonstration of how to hold it.
 
 | From the package | Used here |
 |---|---|
-| `createStorefrontClient` | `lib/kong.ts`, and again in `components/booking-panel.tsx` for the browser |
+| `createStorefrontClient` | `lib/kong.ts`, and again in `components/booking-panel.tsx` for the browser, pointed at `/kong/graphql` |
 | `useBooking` (from `@bookwithkong/storefront/react`) | the whole booking panel — availability, quotes, the Book Now label |
 | `resolveBookingSelection` | narrowing a product to the selected option's tiers, with your own fields still typed |
 | `getCalendarDate`, `getCurrentYearMonthInTimezone`, `isViewingCurrentMonth` | the calendar, so dates stay in the operator's timezone |

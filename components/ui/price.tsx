@@ -1,4 +1,4 @@
-import { money } from '@/lib/kong'
+import { money } from '@/lib/money'
 import { cn } from '@/lib/cn'
 
 /**

@@ -102,21 +102,35 @@ the `setState` (see `lib/recent-bookings.ts` and
 `components/ui/reveal.tsx`): a synchronous `setState` inside an effect
 re-renders before paint and the linter will reject it.
 
-## Two things that fail outside this repo
+## One thing that fails outside this repo
 
-Both produce confusing symptoms, and neither is fixable in code:
+**`NEXT_PUBLIC_SITE_ORIGIN` must be declared in Kong exactly**
+(Website → Custom site). It is the post-payment return destination, and an
+undeclared one **fails the booking** rather than being ignored, because a
+redirect target that silently did not apply would be an open redirect.
 
-**The site's origin must be declared in Kong** (Website → Custom site).
-Undeclared, the booking panel gets a 403 from the guest's browser — the
-page looks broken to everyone except whoever has `localhost` declared.
+If a booking fails at checkout, check this before reading any code.
 
-**`NEXT_PUBLIC_SITE_ORIGIN` must match that declared origin exactly.** It
-is the post-payment return destination, and a mismatch **fails the
-booking** rather than being ignored, because a redirect target that
-silently did not apply would be an open redirect.
+## The browser talks to Kong only through `/kong/graphql`
 
-If a booking fails or availability is empty, check these before reading
-any code.
+**Never point a browser client straight at Kong.** The booking panel's
+client uses `endpoint: '/kong/graphql'`, and `app/kong/graphql/route.ts`
+passes the query to `KONG_ORIGIN`, the server's own config. A direct call
+would need its own API origin baked into the bundle, which can disagree
+with the server's, and this site's exact origin declared for CORS on every
+address it answers on. Both have already broken the panel.
+
+**The relay passes queries only.** It refuses any document containing
+`mutation` or `subscription`, caps the body at 64 KB and never caches.
+Orders, sign-in and anything with a guest token stay in server actions.
+
+**Never import `@/lib/kong` from a `'use client'` file**, except
+`import type`. It ships the server's clients to the browser. Prices come
+from `@/lib/money`.
+
+**An availability error is not a sold-out month.** `useBooking` swallows a
+failed read and clears the slots. The panel wraps `fetchAvailability` to
+notice, and shows an error. Keep that wrapper.
 
 ## Changing the Kong queries
 
