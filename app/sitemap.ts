@@ -1,7 +1,7 @@
 import type { MetadataRoute } from 'next'
 import { connection } from 'next/server'
 import { listProducts } from '@/lib/catalogue'
-import { siteOrigin } from '@/lib/site'
+import { getSiteOrigin } from '@/lib/organization'
 
 /**
  * /sitemap.xml: the home page and one page per product on the site.
@@ -13,7 +13,10 @@ import { siteOrigin } from '@/lib/site'
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection()
-  const { products } = await listProducts().catch(() => ({ products: [] }))
+  const [{ products }, siteOrigin] = await Promise.all([
+    listProducts().catch(() => ({ products: [] })),
+    getSiteOrigin(),
+  ])
 
   return [
     { url: `${siteOrigin}/`, changeFrequency: 'weekly', priority: 1 },

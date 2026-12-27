@@ -1,7 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import type { StarterProduct } from './booking-panel'
+import type { PanelOrganization, StarterProduct } from './booking-panel'
 
 /**
  * Loads the booking panel in the browser only.
@@ -31,6 +31,12 @@ const BookingPanel = dynamic(
   }
 )
 
-export function BookingPanelClient({ product }: { product: StarterProduct }) {
-  return <BookingPanel product={product} />
+export function BookingPanelClient({
+  product,
+  organization,
+}: {
+  product: StarterProduct
+  organization: PanelOrganization
+}) {
+  return <BookingPanel product={product} organization={organization} />
 }

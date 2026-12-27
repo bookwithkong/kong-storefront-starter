@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { connection } from 'next/server'
 import Link from 'next/link'
 import {
   describeDuration,
@@ -8,7 +9,8 @@ import {
 } from '@/lib/kong'
 import { listProducts } from '@/lib/catalogue'
 import { SiteFooter, SiteHeader } from '@/components/site-chrome'
-import { site, siteOrigin } from '@/lib/site'
+import { site } from '@/lib/site'
+import { getOrganization, getSiteOrigin, type Organization } from '@/lib/organization'
 import { JsonLd } from '@/components/json-ld'
 import { buttonClass } from '@/components/ui/button'
 import { Reveal } from '@/components/ui/reveal'
@@ -25,7 +27,46 @@ import { Price } from '@/components/ui/price'
  * under Website -> Custom site.
  */
 async function Fleet() {
-  const { products } = await listProducts()
+  // Per request. While the shell is prerendered this waits, rather than
+  // starting reads the build would abandon and the catch below would
+  // report as a Kong outage.
+  await connection()
+  const [catalogue, organization, origin] = await Promise.all([
+    // A failed read is NOT an empty catalogue. Told apart here so a Kong
+    // outage says so, rather than telling guests there is nothing to book.
+    listProducts().catch(error => {
+      console.error('[home] could not list products', error)
+      return null
+    }),
+    getOrganization(),
+    getSiteOrigin(),
+  ])
+
+  const agency = (
+    // Who runs the site, for search engines and AI assistants.
+    <JsonLd
+      data={{
+        '@context': 'https://schema.org',
+        '@type': 'TravelAgency',
+        name: organization.name,
+        ...(organization.description ? { description: organization.description } : {}),
+        url: `${origin}/`,
+        ...(organization.location
+          ? { address: { '@type': 'PostalAddress', addressLocality: organization.location } }
+          : {}),
+      }}
+    />
+  )
+
+  if (!catalogue || catalogue.products.length === 0) {
+    return (
+      <>
+        {agency}
+        <NothingToBook organization={organization} failed={!catalogue} />
+      </>
+    )
+  }
+  const { products } = catalogue
 
   /*
    * The tagline and inclusions live on the DETAILS type, not the listing,
@@ -54,6 +95,7 @@ async function Fleet() {
 
   return (
     <>
+      {agency}
       <section className="relative isolate flex min-h-[32rem] items-end overflow-hidden bg-deep lg:min-h-[40rem]">
         {hero?.heroImageUrl && (
           <img
@@ -196,7 +238,7 @@ async function Fleet() {
                     booking panel uses — the figure a guest reads here and the
                     one they read on the next screen should not change voice.
                   */}
-                  <Price cents={product.cheapestBookableTotalCents} />
+                  <Price cents={product.cheapestBookableTotalCents} currency={organization.currency} />
                   <Link
                     href={`/products/${product.productCode}`}
                     className="group inline-flex items-center gap-2 pb-1 text-[0.9375rem] font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -258,20 +300,53 @@ async function Fleet() {
  */
 export const metadata = { alternates: { canonical: '/' } }
 
+/**
+ * The home page with nothing on it to book.
+ *
+ * A new operator, before they publish a product in Kong, or a catalogue
+ * where every product is hidden. Also shown, with different words, when
+ * Kong could not be asked at all: a guest should not be told there is
+ * nothing to book when the truth is that the list did not load.
+ */
+function NothingToBook({
+  organization,
+  failed,
+}: {
+  organization: Organization
+  failed: boolean
+}) {
+  return (
+    <section className="bg-deep">
+      <div className="mx-auto w-full max-w-6xl px-6 pb-20 pt-36 lg:pb-28">
+        <h1 className="max-w-2xl font-display text-[clamp(2.25rem,5vw,3.75rem)] leading-[1.05] text-balance text-on-deep">
+          {organization.name}
+        </h1>
+        <p role={failed ? 'alert' : undefined} className="mt-6 max-w-xl text-lg text-on-deep-muted">
+          {failed
+            ? 'We couldn’t load what’s on offer just now. Please try again in a minute.'
+            : 'Nothing is open for booking yet. Please check back soon.'}
+        </p>
+        <div className="mt-10 flex flex-wrap gap-4">
+          {failed && (
+            <Link href="/" className={buttonClass({ size: 'lg' })}>
+              Try again
+            </Link>
+          )}
+          <Link
+            href="/manage"
+            className="inline-flex items-center pb-1 text-[0.9375rem] font-medium text-on-deep underline underline-offset-4"
+          >
+            Manage a booking
+          </Link>
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export default function HomePage() {
   return (
     <>
-      {/* Who runs the site, for search engines and AI assistants. */}
-      <JsonLd
-        data={{
-          '@context': 'https://schema.org',
-          '@type': 'TravelAgency',
-          name: site.name,
-          description: site.description,
-          url: `${siteOrigin}/`,
-          address: { '@type': 'PostalAddress', addressLocality: site.location },
-        }}
-      />
       <SiteHeader overlay />
       <Suspense fallback={<FleetFallback />}>
         <Fleet />

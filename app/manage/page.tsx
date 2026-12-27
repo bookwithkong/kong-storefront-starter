@@ -6,6 +6,7 @@ import { signOut } from './actions'
 import { getGuestToken } from '@/lib/guest-session'
 import { CancelButton, RememberBooking, SignInForm } from './manage-client'
 import { LOCALE } from '@/lib/locale'
+import { getOrganization } from '@/lib/organization'
 
 export const metadata = { title: 'Manage your booking' }
 
@@ -80,10 +81,13 @@ export default async function ManagePage({
 
   // The token can be stale — it expires, and the guest may have cancelled
   // everything. Treat a failed read as "sign in again" rather than a crash.
-  const order = await kongLive.guest
-    .session(token)
-    .order()
-    .catch(() => null)
+  const [order, organization] = await Promise.all([
+    kongLive.guest
+      .session(token)
+      .order()
+      .catch(() => null),
+    getOrganization(),
+  ])
 
   if (!order) {
     return (
@@ -222,7 +226,7 @@ export default async function ManagePage({
                           <dd
                             className={`tabular ${row.kind === 'TOTAL' ? 'font-medium' : 'text-muted'}`}
                           >
-                            {money(Number(row.amountCents))}
+                            {money(Number(row.amountCents), organization.currency)}
                           </dd>
                         </div>
                       ))}

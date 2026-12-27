@@ -1,3 +1,5 @@
+import { DEFAULTS } from '@/lib/config'
+
 /**
  * The one locale every date, time and price on the site is formatted in,
  * on the server and in the browser alike.
@@ -11,6 +13,6 @@
  * Set NEXT_PUBLIC_SITE_LOCALE to the language your guests read (a BCP 47
  * tag such as `en-GB`, `en-US`, `ms-MY`). It decides word order and
  * month names, not the timezone: times are always shown in the
- * operator's own zone (NEXT_PUBLIC_KONG_TIMEZONE).
+ * operator's own zone, from Kong.
  */
-export const LOCALE = process.env.NEXT_PUBLIC_SITE_LOCALE ?? 'en-GB'
+export const LOCALE = process.env.NEXT_PUBLIC_SITE_LOCALE || DEFAULTS.locale

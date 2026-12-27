@@ -80,14 +80,26 @@ export interface StarterProduct extends BookingProductLike {
  * new object every render, and `useBooking` wants stable inputs.
  */
 const browserKong = createStorefrontClient({
-  organizationSlug: process.env.NEXT_PUBLIC_KONG_ORGANIZATION_SLUG ?? 'your-slug',
+  // Unused: every call the panel makes passes the organization's slug,
+  // which comes from the server in the `organization` prop.
+  organizationSlug: '',
   origin: '',
   endpoint: '/kong/graphql',
 })
 
-const ORGANIZATION: BookingOrganizationLike = {
-  timezone: process.env.NEXT_PUBLIC_KONG_TIMEZONE ?? 'UTC',
-  currencyCode: process.env.NEXT_PUBLIC_KONG_CURRENCY ?? null,
+/**
+ * What the panel needs to know about the operator, from the server.
+ *
+ * A prop rather than NEXT_PUBLIC_ constants: those are fixed when the site
+ * is BUILT, and Kong's shared deploy builds with no environment, so every
+ * site would quote in USD and show departures in UTC. The product page
+ * reads these from Kong per request (lib/organization.ts) and hands them
+ * down.
+ */
+export interface PanelOrganization {
+  slug: string
+  timezone: string
+  currency: string
 }
 
 /**
@@ -102,7 +114,20 @@ const optionSlug = (name: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 
-export function BookingPanel({ product }: { product: StarterProduct }) {
+export function BookingPanel({
+  product,
+  organization,
+}: {
+  product: StarterProduct
+  organization: PanelOrganization
+}) {
+  // Stable while the values are, because `useBooking` wants stable inputs.
+  const bookingOrganization = useMemo<BookingOrganizationLike>(
+    () => ({ timezone: organization.timezone, currencyCode: organization.currency }),
+    [organization.timezone, organization.currency]
+  )
+  const currency = organization.currency
+
   // Read once, in the browser (this panel never renders on the server).
   // An unknown name falls back to the first option rather than failing.
   const [initialOptionId] = useState(() => {
@@ -145,8 +170,8 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
   const booking = useBooking({
     product,
     initialOptionId,
-    organization: ORGANIZATION,
-    organizationSlug: browserKong.organizationSlug,
+    organization: bookingOrganization,
+    organizationSlug: organization.slug,
     fetchAvailability,
     fetchQuote: browserKong.quote,
     // Your routing, not Kong's. Send the guest wherever your checkout is.
@@ -178,7 +203,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
    * `toLocaleString()` with no timezone silently shows them the wrong
    * departure time.
    */
-  const timezone = ORGANIZATION.timezone ?? 'UTC'
+  const timezone = organization.timezone
 
   /*
    * Dates first, then times for that date.
@@ -340,7 +365,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
       className="surface-panel h-fit scroll-mt-8 rounded-panel border border-line lg:flex lg:max-h-[calc(100svh-4rem)] lg:flex-col"
     >
       <div className="border-b border-line px-7 py-6">
-        <Price cents={leadPrice == null ? null : Number(leadPrice)} size="lg" />
+        <Price cents={leadPrice == null ? null : Number(leadPrice)} currency={currency} size="lg" />
         <p className="mt-3 text-[0.8125rem] text-muted">
           Free to hold your place — you pay at checkout.
         </p>
@@ -428,7 +453,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
                     <p className="truncate text-base">{tier.name}</p>
                     {tier.priceCents != null && (
                       <p className="tabular text-[0.8125rem] text-muted">
-                        {money(Number(tier.priceCents))} each
+                        {money(Number(tier.priceCents), currency)} each
                       </p>
                     )}
                   </div>
@@ -650,7 +675,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
                         : 'text-muted'
                     )}
                   >
-                    {money(Number(row.amountCents))}
+                    {money(Number(row.amountCents), currency)}
                   </dd>
                 </div>
               )
@@ -702,6 +727,7 @@ export function BookingPanel({ product }: { product: StarterProduct }) {
       <div className="lg:hidden">
         <StickyBar show={panelOffScreen && pastHero}>
           <Price
+            currency={currency}
             cents={leadPrice == null ? null : Number(leadPrice)}
             size="sm"
             className="min-w-0 shrink"

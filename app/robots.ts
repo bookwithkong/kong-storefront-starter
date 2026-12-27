@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next'
-import { siteOrigin } from '@/lib/site'
+import { getSiteOrigin } from '@/lib/organization'
 
 /**
  * Who may read the site.
@@ -24,7 +24,8 @@ const AI_CRAWLERS = [
   'CCBot',
 ]
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const siteOrigin = await getSiteOrigin()
   const closed = ['/checkout', '/manage']
   return {
     rules: [

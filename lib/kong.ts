@@ -1,4 +1,5 @@
-import { createStorefrontClient, KONG_API_ORIGIN } from '@bookwithkong/storefront'
+import { createStorefrontClient } from '@bookwithkong/storefront'
+import { DEFAULTS } from '@/lib/config'
 
 /**
  * The one Kong this site talks to, read on the server only.
@@ -8,7 +9,10 @@ import { createStorefrontClient, KONG_API_ORIGIN } from '@bookwithkong/storefron
  * through this site's own /kong/graphql relay, which uses this same value,
  * so the page and the panel cannot end up on different Kongs.
  */
-export const KONG_ORIGIN = (process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.production).replace(/\/+$/, '')
+export const KONG_ORIGIN = (process.env.KONG_API_ORIGIN || DEFAULTS.apiOrigin).replace(/\/+$/, '')
+
+/** Whose catalogue this site sells. Kong hosting sets it on the server. */
+export const ORGANIZATION_SLUG = process.env.KONG_ORGANIZATION_SLUG || DEFAULTS.organizationSlug
 
 /**
  * One client for the whole site.
@@ -19,7 +23,7 @@ export const KONG_ORIGIN = (process.env.KONG_API_ORIGIN ?? KONG_API_ORIGIN.produ
  * and no variable name is portable across bundlers.
  */
 export const kong = createStorefrontClient({
-  organizationSlug: process.env.KONG_ORGANIZATION_SLUG ?? 'your-slug',
+  organizationSlug: ORGANIZATION_SLUG,
   origin: KONG_ORIGIN,
 
   /**
@@ -60,10 +64,32 @@ export const kong = createStorefrontClient({
  * answer, which is why there are two of these and not one.
  */
 export const kongLive = createStorefrontClient({
-  organizationSlug: process.env.KONG_ORGANIZATION_SLUG ?? 'your-slug',
+  organizationSlug: ORGANIZATION_SLUG,
   origin: KONG_ORIGIN,
   fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
 })
+
+/**
+ * The operator as Kong describes it: what the site is called, and the
+ * timezone and currency every time and price is shown in. Read per request
+ * by lib/organization.ts, so a change in Kong shows on the next page view.
+ */
+export const ORGANIZATION_QUERY = `
+  query Organization($organizationSlug: String!) {
+    publicOrganizationDetails(organizationSlug: $organizationSlug) {
+      name description timezone currencyCode city countryCode
+    }
+  }
+`
+
+export interface KongOrganization {
+  name: string
+  description: string | null
+  timezone: string | null
+  currencyCode: string | null
+  city: string | null
+  countryCode: string | null
+}
 
 /** Only the fields these pages render. Add what you need; nothing is fixed. */
 export const PRODUCTS_QUERY = `

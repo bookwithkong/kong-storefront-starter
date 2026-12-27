@@ -36,18 +36,33 @@ is also an ordinary Next.js app, so it runs anywhere Next runs. See the
 
 ## Point it at your organization
 
-Everything environment-specific lives in `.env.local`:
+Two variables point it at an operator. Locally they go in `.env.local`;
+on Kong hosting, Kong sets them for you.
 
 | Variable | What it does |
 |---|---|
 | `KONG_ORGANIZATION_SLUG` | whose catalogue this site sells |
-| `NEXT_PUBLIC_KONG_ORGANIZATION_SLUG` | the same slug, for the browser |
-| `NEXT_PUBLIC_KONG_TIMEZONE` | the operator's timezone — departure times are rendered in it |
-| `NEXT_PUBLIC_KONG_CURRENCY` | ISO code, e.g. `MYR`. Prices are formatted with it |
-| `NEXT_PUBLIC_SITE_ORIGIN` | this site's own origin, for the post-payment return, canonical links and the sitemap |
-| `NEXT_PUBLIC_SITE_LOCALE` | the language dates, times and prices are written in (default `en-GB`) |
-| `NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN` | where the chat assistant is served from. Remove to drop it |
 | `KONG_API_ORIGIN` | omit for production; set it to target staging |
+
+Everything else comes from Kong at runtime: the site's name, description
+and location, and the timezone and currency every departure and price is
+shown in (`lib/organization.ts`). A new operator's site is right with no
+other setting, and a change made in Kong shows on the next page view.
+When Kong cannot be reached, the defaults in `lib/config.ts` apply.
+
+These are optional overrides. Each one wins over Kong's value:
+
+| Variable | What it overrides |
+|---|---|
+| `NEXT_PUBLIC_SITE_NAME`, `_DESCRIPTION`, `_LOCATION` | the name, description and location (or set them in `lib/site.ts`) |
+| `NEXT_PUBLIC_KONG_TIMEZONE` | the timezone departures are shown in |
+| `NEXT_PUBLIC_KONG_CURRENCY` | the currency prices are shown in |
+| `NEXT_PUBLIC_SITE_LOCALE` | the language dates, times and prices are written in (default `en-GB`) |
+| `NEXT_PUBLIC_SITE_ORIGIN` | this site's address. Without it, canonical links and the sitemap use the address the request came in on, and checkout sends no post-payment return |
+| `NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN` | where the chat assistant is served from. Leave unset to drop it |
+
+`NEXT_PUBLIC_` values are fixed when the site is built, so a change to one
+needs a new build.
 
 ### What you must declare in Kong
 
@@ -147,10 +162,11 @@ A deploy reaches guests only once the operator's live site is set to the
 custom site in Kong. Until then it is on the preview link.
 
 **What Kong provides at runtime:** `KONG_API_ORIGIN` and
-`KONG_ORGANIZATION_SLUG`, to the server only. The shared deploy builds
-with no environment, so every `NEXT_PUBLIC_*` value falls back to its
-default in code. Change the defaults in `lib/site.ts` and `lib/kong.ts`
-for now.
+`KONG_ORGANIZATION_SLUG`, to the server only. That is all the site needs:
+the name, timezone and currency are read from Kong per request. The shared
+deploy builds with no environment, and the build never needs Kong: with no
+slug, no products or no answer from Kong, the product page builds a
+placeholder and the home page says there is nothing to book yet.
 
 `open-next.config.ts` and `wrangler.jsonc` are build configuration only.
 Kong decides the Worker's bindings, variables and routes, and ignores
@@ -208,7 +224,9 @@ components/
   gallery.tsx                 the photographs, and the lightbox they open in
   itinerary.tsx faqs.tsx prose.tsx
 lib/
-  site.ts                     your name, copy, hidden products and origin
+  site.ts                     your copy, hidden products, and optional name overrides
+  config.ts                   the code defaults, used only when Kong cannot say
+  organization.ts             the operator's name, timezone and currency, from Kong per request
   catalogue.ts                the products this site sells
   selection.ts                reads a checkout link, yours or Kong's
   locale.ts                   the one locale dates and prices use

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { Fraunces, IBM_Plex_Sans } from 'next/font/google'
 import Script from 'next/script'
-import { site, siteOrigin } from '@/lib/site'
+import { getOrganization, getSiteOrigin } from '@/lib/organization'
 import './globals.css'
 
 /*
@@ -36,16 +36,24 @@ const sans = IBM_Plex_Sans({
  */
 const STOREFRONT_ORIGIN = process.env.NEXT_PUBLIC_KONG_STOREFRONT_ORIGIN
 
-export const metadata: Metadata = {
-  // Makes every relative URL in metadata (canonical links, Open Graph
-  // images) absolute, on this site's own address.
-  metadataBase: new URL(siteOrigin),
-  title: {
-    default: site.name,
-    template: `%s · ${site.name}`,
-  },
-  description: site.description,
-  openGraph: { siteName: site.name, type: 'website' },
+/**
+ * Per request, because the name and description are the operator's, read
+ * from Kong at runtime (lib/organization.ts), and the address is whichever
+ * one this request came in on.
+ */
+export async function generateMetadata(): Promise<Metadata> {
+  const [organization, origin] = await Promise.all([getOrganization(), getSiteOrigin()])
+  return {
+    // Makes every relative URL in metadata (canonical links, Open Graph
+    // images) absolute, on this site's own address.
+    metadataBase: new URL(origin),
+    title: {
+      default: organization.name,
+      template: `%s · ${organization.name}`,
+    },
+    description: organization.description ?? undefined,
+    openGraph: { siteName: organization.name, type: 'website' },
+  }
 }
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

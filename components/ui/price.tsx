@@ -24,6 +24,7 @@ import { cn } from '@/lib/cn'
  */
 export function Price({
   cents,
+  currency,
   /** The eyebrow above the figure. Pass `null` for an exact price. */
   label = 'From',
   /** Trails the amount, e.g. "per guest". */
@@ -32,6 +33,8 @@ export function Price({
   className,
 }: {
   cents: number | null | undefined
+  /** The operator's currency, from `getOrganization()` or a prop. */
+  currency: string
   label?: string | null
   qualifier?: string | null
   /**
@@ -43,7 +46,7 @@ export function Price({
   size?: 'sm' | 'md' | 'lg'
   className?: string
 }) {
-  const formatted = money(cents)
+  const formatted = money(cents, currency)
   if (formatted == null) return null
 
   const inline = size === 'sm'

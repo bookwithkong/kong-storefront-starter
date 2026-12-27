@@ -1,9 +1,11 @@
 import { Suspense } from 'react'
+import { connection } from 'next/server'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { kong, PRODUCT_QUERY } from '@/lib/kong'
 import { listProducts } from '@/lib/catalogue'
-import { isListed, site, siteOrigin } from '@/lib/site'
+import { isListed } from '@/lib/site'
+import { getOrganization, getSiteOrigin } from '@/lib/organization'
 import { JsonLd } from '@/components/json-ld'
 import { BookingPanelClient } from '@/components/booking-panel-client'
 import type { StarterProduct } from '@/components/booking-panel'
@@ -23,10 +25,25 @@ import { Gallery } from '@/components/gallery'
  * whole page.
  *
  * A code that is not in this list still works; it renders on demand.
+ *
+ * It must never fail the build, and must never return an empty list:
+ * under cacheComponents an empty list is a build error. A new operator
+ * has no published products yet, Kong's shared deploy builds with no
+ * environment (so no slug), and Kong may simply be unreachable from the
+ * build machine. In all three the build gets one placeholder code. Its
+ * shell is built like any other, and a request for it answers 404 because
+ * Kong has no such product.
  */
+const PLACEHOLDER_CODE = '__no-products-at-build'
+
 export async function generateStaticParams() {
-  const { products } = await listProducts()
-  return products.map(p => ({ code: p.productCode }))
+  try {
+    const { products } = await listProducts()
+    if (products.length > 0) return products.map(p => ({ code: p.productCode }))
+  } catch (error) {
+    console.warn('[build] could not list products; building a placeholder product page', error)
+  }
+  return [{ code: PLACEHOLDER_CODE }]
 }
 
 /** Real per-page titles, rather than one title for the whole site. */
@@ -36,12 +53,19 @@ export async function generateMetadata({
   params: Promise<{ code: string }>
 }) {
   const { code } = await params
-  if (!isListed(code)) return {}
-  const data = await kong.request<{ publicProductDetails: StarterProduct | null }>(
-    PRODUCT_QUERY,
-    { organizationSlug: kong.organizationSlug, productCode: code }
-  )
-  const product = data.publicProductDetails
+  if (!isListed(code) || code === PLACEHOLDER_CODE) return {}
+  // Per request, like the page. Without this, the build's abandoned fetch
+  // would land in the catch below and bake an empty title into the page.
+  await connection()
+  // A title is not worth an error page: if Kong fails here, the page
+  // itself reports it, and the title falls back to the site's name.
+  const product = await kong
+    .request<{ publicProductDetails: StarterProduct | null }>(PRODUCT_QUERY, {
+      organizationSlug: kong.organizationSlug,
+      productCode: code,
+    })
+    .then(data => data.publicProductDetails)
+    .catch(() => null)
   if (!product) return {}
   const description = product.shortDescription ?? product.tagline ?? undefined
   return {
@@ -121,10 +145,14 @@ async function Product({ params }: { params: Promise<{ code: string }> }) {
   // Left off this site in lib/site.ts, though still bookable in Kong.
   if (!isListed(code)) notFound()
 
-  const data = await kong.request<{ publicProductDetails: StarterProduct | null }>(
-    PRODUCT_QUERY,
-    { organizationSlug: kong.organizationSlug, productCode: code }
-  )
+  const [data, organization, origin] = await Promise.all([
+    kong.request<{ publicProductDetails: StarterProduct | null }>(PRODUCT_QUERY, {
+      organizationSlug: kong.organizationSlug,
+      productCode: code,
+    }),
+    getOrganization(),
+    getSiteOrigin(),
+  ])
 
   const product = data.publicProductDetails
   // Null covers "no such code" AND "not published" — Kong deliberately
@@ -151,9 +179,9 @@ async function Product({ params }: { params: Promise<{ code: string }> }) {
           name: product.name,
           description:
             product.shortDescription ?? product.tagline ?? product.description ?? undefined,
-          url: `${siteOrigin}/products/${code}`,
+          url: `${origin}/products/${code}`,
           ...(product.heroImageUrl ? { image: product.heroImageUrl } : {}),
-          provider: { '@type': 'Organization', name: site.name, url: `${siteOrigin}/` },
+          provider: { '@type': 'Organization', name: organization.name, url: `${origin}/` },
         }}
       />
       <section className="relative isolate flex min-h-[26rem] items-end overflow-hidden bg-deep lg:min-h-[34rem]">
@@ -236,7 +264,14 @@ async function Product({ params }: { params: Promise<{ code: string }> }) {
             the viewport the guest is trying to read with.
           */}
           <div className="lg:sticky lg:top-8">
-            <BookingPanelClient product={product} />
+            <BookingPanelClient
+              product={product}
+              organization={{
+                slug: organization.slug,
+                timezone: organization.timezone,
+                currency: organization.currency,
+              }}
+            />
           </div>
         </div>
       </main>

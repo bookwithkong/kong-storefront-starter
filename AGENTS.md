@@ -32,7 +32,8 @@ error is how the one bug this template documents most loudly got in.
 
 | Want to change | Edit |
 |---|---|
-| Wording, site name, hero copy | `lib/site.ts` — words only, no wiring |
+| Wording, hero copy, a name that differs from Kong's | `lib/site.ts` — words only, no wiring |
+| Fallbacks used when Kong cannot be reached | `lib/config.ts` |
 | Colour, type, spacing tokens | `app/globals.css` |
 | Buttons, inputs, callouts | `components/ui/` |
 | Favicon | `app/icon.svg` |
@@ -116,6 +117,27 @@ undeclared one **fails the booking** rather than being ignored, because a
 redirect target that silently did not apply would be an open redirect.
 
 If a booking fails at checkout, check this before reading any code.
+
+## The operator's details come from Kong at runtime
+
+**Never read the operator's timezone, currency, name or slug from a
+`NEXT_PUBLIC_` variable in new code.** Those are fixed at build time, and
+Kong's shared deploy builds with no environment, so they would be the code
+defaults on every site. Server code awaits `getOrganization()`
+(`lib/organization.ts`); browser code gets the values as props from the
+server, as the booking panel does. `money()` takes the currency as an
+argument for the same reason.
+
+**`getOrganization()` is an uncached read.** A component that awaits it
+must sit inside a `<Suspense>` boundary, or the build fails. The header
+streams the name into a small boundary of its own for this reason.
+
+**Never let the build depend on Kong.** `generateStaticParams` must return
+at least one entry under Cache Components, so it falls back to a
+placeholder code when Kong has no products, no slug or no answer. Keep that
+fallback, and call `connection()` before any Kong read whose error you
+catch in prerendered code, so the build's abandoned fetches are not caught
+and baked in as "Kong failed".
 
 ## The browser talks to Kong only through `/kong/graphql`
 

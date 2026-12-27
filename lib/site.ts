@@ -5,21 +5,20 @@
  * here is wiring — the name in the header, the browser title, and the
  * sentences on the hero. Change them and the site is yours.
  *
- * The name falls back to an environment variable so a deployment can
- * rebrand without a code change, which is useful if you run the same
- * template for more than one operator.
+ * The name, description and location are OVERRIDES. Leave them null and
+ * the site uses your organization's own, from Kong, at runtime (see
+ * lib/organization.ts), so a new operator's site is right with no edits.
+ * Set one here, or with its environment variable, to say something else.
  */
 export const site = {
-  /** Shown in the header, the footer and the browser tab. */
-  name: process.env.NEXT_PUBLIC_SITE_NAME ?? 'Kong Sunset Cruise',
+  /** Header, footer and browser tab. null: your organization's name in Kong. */
+  name: (process.env.NEXT_PUBLIC_SITE_NAME || null) as string | null,
 
-  /** The <meta name="description">, and your search-result snippet. */
-  description:
-    process.env.NEXT_PUBLIC_SITE_DESCRIPTION ??
-    'Private yacht cruises on the Andaman Sea, departing Langkawi at golden hour.',
+  /** The <meta name="description">. null: your organization's description in Kong. */
+  description: (process.env.NEXT_PUBLIC_SITE_DESCRIPTION || null) as string | null,
 
-  /** Where you are, shown under the footer. */
-  location: process.env.NEXT_PUBLIC_SITE_LOCATION ?? 'Langkawi, Malaysia',
+  /** Where you are, shown in the footer. null: the city and country in Kong. */
+  location: (process.env.NEXT_PUBLIC_SITE_LOCATION || null) as string | null,
 
   /**
    * The hero.
@@ -53,15 +52,6 @@ export const site = {
    */
   hiddenProducts: [] as ReadonlyArray<string>,
 } as const
-
-/**
- * This site's own address, e.g. "https://tours.example.com", with no
- * trailing slash. Used for canonical links, the sitemap and structured
- * data, and as the post-payment return (app/checkout/actions.ts).
- */
-export const siteOrigin = (
-  process.env.NEXT_PUBLIC_SITE_ORIGIN ?? 'http://localhost:3100'
-).replace(/\/+$/, '')
 
 /** Whether a product belongs on this site (see `site.hiddenProducts`). */
 export function isListed(productCode: string): boolean {

@@ -12,6 +12,7 @@ import { CheckoutForm } from './checkout-form'
 import { LOCALE } from '@/lib/locale'
 import { readSelection } from '@/lib/selection'
 import { isListed } from '@/lib/site'
+import { getOrganization } from '@/lib/organization'
 
 /*
  * The guest's selection arrives in the query string as `d`: from this
@@ -26,16 +27,19 @@ import { isListed } from '@/lib/site'
 export const metadata = { title: 'Checkout' }
 export const instant = false
 
-const WHEN = new Intl.DateTimeFormat(LOCALE, {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-  timeZone: process.env.NEXT_PUBLIC_KONG_TIMEZONE ?? 'UTC',
-})
-const TIME = new Intl.DateTimeFormat(LOCALE, {
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZone: process.env.NEXT_PUBLIC_KONG_TIMEZONE ?? 'UTC',
+/*
+  In the OPERATOR's timezone, which comes from Kong per request
+  (lib/organization.ts), so these are built per render rather than once
+  at module scope with whatever the build machine knew.
+*/
+const departureFormats = (timeZone: string) => ({
+  when: new Intl.DateTimeFormat(LOCALE, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  }),
+  time: new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit', timeZone }),
 })
 
 export default async function CheckoutPage({
@@ -55,7 +59,7 @@ export default async function CheckoutPage({
    * it depends on the party, the date and whatever rules the operator has
    * running today.
    */
-  const [summaryResult, quote] = await Promise.all([
+  const [summaryResult, quote, organization] = await Promise.all([
     kong
       .request<{ publicProductDetails: CheckoutSummary | null }>(
         CHECKOUT_SUMMARY_QUERY,
@@ -83,7 +87,9 @@ export default async function CheckoutPage({
       // A quote that fails must not block the booking — Kong prices the
       // order again on creation, which is the number that actually binds.
       .catch(() => null),
+    getOrganization(),
   ])
+  const { when: WHEN, time: TIME } = departureFormats(organization.timezone)
 
   const product = summaryResult?.publicProductDetails ?? null
   const option = product?.options.find(o => o.id === selection.optionId)
@@ -213,7 +219,7 @@ export default async function CheckoutPage({
                               : 'text-muted'
                           }`}
                         >
-                          {money(Number(row.amountCents))}
+                          {money(Number(row.amountCents), organization.currency)}
                         </dd>
                       </div>
                     ))}

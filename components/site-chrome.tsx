@@ -1,5 +1,39 @@
+import { Suspense } from 'react'
 import Link from 'next/link'
+import { getOrganization } from '@/lib/organization'
 import { site } from '@/lib/site'
+
+/*
+ * The site's name, which is the operator's name in Kong unless lib/site.ts
+ * overrides it.
+ *
+ * The header and footer sit in every page's static shell, and Kong's name
+ * is an uncached read, so it streams into a small boundary of its own
+ * rather than holding the whole shell. An override needs no request and
+ * renders straight away.
+ */
+async function OrganizationName() {
+  return <>{(await getOrganization()).name}</>
+}
+
+function SiteName() {
+  if (site.name) return <>{site.name}</>
+  return (
+    <Suspense fallback={<span className="inline-block w-32" aria-hidden>&nbsp;</span>}>
+      <OrganizationName />
+    </Suspense>
+  )
+}
+
+async function FooterLine() {
+  const organization = await getOrganization()
+  return (
+    <>
+      {organization.name}
+      {organization.location ? ` · ${organization.location}` : ''}
+    </>
+  )
+}
 
 export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
   /*
@@ -17,7 +51,7 @@ export function SiteHeader({ overlay = false }: { overlay?: boolean }) {
     >
       <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link href="/" className="font-display text-lg tracking-tight">
-          {site.name}
+          <SiteName />
         </Link>
         <Link
           href="/#fleet"
@@ -37,7 +71,9 @@ export function SiteFooter() {
     <footer className="mt-24 border-t border-line">
       <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-10 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
         <p>
-          {site.name} · Langkawi, Malaysia
+          <Suspense fallback={<span aria-hidden>&nbsp;</span>}>
+            <FooterLine />
+          </Suspense>
         </p>
         <p>
           <Link href="/manage" className="underline underline-offset-4 hover:text-accent">
