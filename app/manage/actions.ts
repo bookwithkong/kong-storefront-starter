@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { StorefrontGraphQLError } from '@bookwithkong/storefront'
 import { kongLive } from '@/lib/kong'
 import {
   clearGuestToken,
@@ -39,7 +40,19 @@ export async function signIn(
     await setGuestToken(session.token)
     revalidatePath('/manage')
     return { error: null }
-  } catch {
+  } catch (error) {
+    /*
+      Kong's lockout, said as Kong says it. After a few failures Kong
+      refuses every attempt for a while, the right surname included, so
+      answering "we could not find that booking" here would send a guest
+      with the right details round in circles.
+    */
+    if (
+      error instanceof StorefrontGraphQLError &&
+      /too many login attempts/i.test(error.message)
+    ) {
+      return { error: error.message }
+    }
     /*
       Deliberately one message for both "no such reference" and "wrong
       surname". Distinguishing them would turn this form into an oracle

@@ -217,6 +217,7 @@ app/
   checkout/                   guest details -> createOrder (a Server Action), then payment
   kong/graphql/route.ts       the booking panel's relay to Kong: queries only, no-store
   manage/                     find a booking, see it, cancel it
+  manage/[token]/             the link in Kong's emails: signs the guest in, then /manage
   manage/reschedule/[ref]/    pick a new departure
 components/
   ui/                         button, field, callout, reveal, sticky bar

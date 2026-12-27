@@ -50,7 +50,11 @@ function when(date: unknown, time: unknown) {
 export default async function ManagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; order_reference?: string }>
+  searchParams: Promise<{
+    status?: string
+    order_reference?: string
+    link?: string
+  }>
 }) {
   /*
     Kong appends these when it sends a guest back here after payment —
@@ -59,7 +63,11 @@ export default async function ManagePage({
     below, because a status in a query string is something anyone can
     type.
   */
-  const { status, order_reference: returnedReference } = await searchParams
+  const {
+    status,
+    order_reference: returnedReference,
+    link,
+  } = await searchParams
   const token = await getGuestToken()
 
   if (!token) {
@@ -70,6 +78,16 @@ export default async function ManagePage({
           <h1 className="font-display text-[clamp(2rem,4vw,3rem)] leading-tight">
             Manage your booking
           </h1>
+          {link === 'expired' && (
+            /*
+              Set by app/manage/[token]: the link from Kong's email no
+              longer works (sessions last a while, emails last forever).
+            */
+            <Callout role="status" className="mt-8">
+              That link has expired. Sign in with your booking reference and
+              surname instead.
+            </Callout>
+          )}
           <div className="mt-10">
             <SignInForm />
           </div>

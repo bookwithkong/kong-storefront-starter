@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ButtonLink } from '@/components/ui/button'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { orgDateTimeToUtc } from '@bookwithkong/storefront'
 import { kongLive, PRODUCT_QUERY } from '@/lib/kong'
 import { getGuestToken } from '@/lib/guest-session'
@@ -28,10 +28,13 @@ export default async function ReschedulePage({
 }) {
   const { reference } = await params
   const token = await getGuestToken()
-  if (!token) notFound()
+  // Signed out, or the session has lapsed: /manage is where they sign in,
+  // and it explains an expired session. A 404 would read as "no booking".
+  if (!token) redirect('/manage')
 
   const session = kongLive.guest.session(token)
   const order = await session.order().catch(() => null)
+  if (!order) redirect('/manage')
   const booking = order?.order.bookings.find(
     b => b.bookingReference === reference
   )
