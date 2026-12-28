@@ -160,6 +160,16 @@ from `@/lib/money`.
 failed read and clears the slots. The panel wraps `fetchAvailability` to
 notice, and shows an error. Keep that wrapper.
 
+## Three ways a product is booked
+
+`components/booking-panel.tsx` picks one from the product's `template`:
+
+- **Tours and events** (`SCHEDULED_ACTIVITY`, `EVENT`): a date, then one of Kong's departures.
+- **Stays** (`ACCOMMODATION`): a check-in day, then how many nights.
+- **Everything else** (rentals, appointments, admission): a date, a start time, then how long.
+
+For stays and the rest, every start Kong returns carries `availableEndDateTimesUtc`: the ends Kong will accept, already cut to closing time and the operator's minimum, maximum and step. Offer exactly those. Do not build ends from the product's settings yourself. Send the range's real length as the duration: `useBooking` defaults it to the product's minimum in the product's own unit, so a "1" meaning one hour would be stored as one minute.
+
 ## Changing the Kong queries
 
 `lib/kong.ts` holds the GraphQL this site sends. The package ships

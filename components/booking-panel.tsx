@@ -20,6 +20,7 @@ import { Button, buttonClass } from '@/components/ui/button'
 import { Calendar, CalendarSkeleton } from '@/components/ui/calendar'
 import { Price } from '@/components/ui/price'
 import { StickyBar } from '@/components/ui/sticky-bar'
+import { LengthChoice, timeLengthLabel, type LengthOption } from '@/components/length-choice'
 import { LOCALE } from '@/lib/locale'
 
 /**
@@ -206,6 +207,29 @@ export function BookingPanel({
   const timezone = organization.timezone
 
   /*
+   * How this product is booked, from Kong's template.
+   *
+   * - `slots`: a tour or event. Kong publishes departures; the guest picks
+   *   one and its length comes with it.
+   * - `stay`: accommodation. The guest picks a check-in day, then how many
+   *   nights. Each check-in lists the check-outs Kong will take.
+   * - `range`: everything else (rentals, appointments, admission). The
+   *   guest picks a start time, then how long. Each start lists the end
+   *   times Kong will take, already cut to closing time and the operator's
+   *   minimum, maximum and step.
+   *
+   * Without the last two, a rental or a stay could be given a date and a
+   * time and Book Now never woke up: the hook will not build a checkout
+   * until it has a whole range.
+   */
+  const mode: 'slots' | 'stay' | 'range' =
+    product.template === 'ACCOMMODATION'
+      ? 'stay'
+      : product.template === 'SCHEDULED_ACTIVITY' || product.template === 'EVENT'
+        ? 'slots'
+        : 'range'
+
+  /*
    * Dates first, then times for that date.
    *
    * Not cosmetic. `createCheckoutParams` refuses to build without a
@@ -227,6 +251,11 @@ export function BookingPanel({
   const days = useMemo(() => {
     const byDate = new Map<string, typeof slots>()
     for (const slot of slots) {
+      // A start the guest cannot book is not a reason to light a day up.
+      // Tours keep their old behaviour: their list was never filtered.
+      if (mode !== 'slots' && slot.orderType !== 'IMMEDIATE' && slot.orderType !== 'WAITLISTED') {
+        continue
+      }
       // The calendar date in the OPERATOR's timezone. A 17:30 Langkawi
       // departure is still the 27th for a guest in London, where the UTC
       // instant has already rolled over.
@@ -236,15 +265,115 @@ export function BookingPanel({
       else byDate.set(date, [slot])
     }
     return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-  }, [slots, timezone])
+  }, [slots, timezone, mode])
 
   const availableDates = useMemo(
     () => new Set(days.map(([date]) => date)),
     [days]
   )
 
-  const timesForDay =
-    days.find(([date]) => date === booking.selectedDate)?.[1] ?? []
+  // The day being looked at: a stay's check-in, otherwise the chosen date.
+  const activeDate = mode === 'stay' ? booking.checkInDate : booking.selectedDate
+  const timesForDay = days.find(([date]) => date === activeDate)?.[1] ?? []
+
+  const dayAndTime = useMemo(
+    () =>
+      new Intl.DateTimeFormat(LOCALE, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZone: timezone,
+      }),
+    [timezone]
+  )
+
+  /*
+   * Pick a start and an end. The duration sent with it is the range's
+   * real length. Kong prices from the start and end; the duration is what
+   * it stores on the booking, and the hook's own default is the product's
+   * minimum in the product's UNIT (a 1 for "one hour"), which would be
+   * stored as one minute.
+   */
+  const chooseRange = (startUtc: string, endUtc: string) => {
+    booking.handleTimeRangeSelect(startUtc, endUtc)
+    booking.setSelectedDurationMinutes(
+      Math.round((Date.parse(endUtc) - Date.parse(startUtc)) / 60000)
+    )
+  }
+
+  const endsOf = (slot: (typeof slots)[number]) =>
+    [...(slot.availableEndDateTimesUtc?.length ? slot.availableEndDateTimesUtc : [slot.endDateTimeUtc])].sort()
+
+  // range: the start the guest chose, and the lengths it allows.
+  const chosenStart =
+    mode === 'range' && booking.selectedTimeRange
+      ? timesForDay.find(s => s.startDateTimeUtc === booking.selectedTimeRange?.startDateTimeUtc)
+      : undefined
+  const rangeLengths: LengthOption[] = chosenStart
+    ? endsOf(chosenStart).map(end => {
+        const minutes = Math.round((Date.parse(end) - Date.parse(chosenStart.startDateTimeUtc)) / 60000)
+        const sameDay =
+          getCalendarDate(end, timezone) === getCalendarDate(chosenStart.startDateTimeUtc, timezone)
+        return {
+          value: end,
+          label: timeLengthLabel(minutes),
+          detail: `until ${sameDay ? timeFormat.format(new Date(end)) : dayAndTime.format(new Date(end))}`,
+        }
+      })
+    : []
+
+  // stay: the check-in on the chosen day, and the nights it allows.
+  const checkIn = mode === 'stay' ? timesForDay[0] : undefined
+  const nightsFrom = (checkInDate: string, endUtc: string) => {
+    const [ay, am, ad] = checkInDate.split('-').map(Number)
+    const [by, bm, bd] = getCalendarDate(endUtc, timezone).split('-').map(Number)
+    return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000)
+  }
+  const checkInDate = booking.checkInDate
+  const stayLengths: LengthOption[] =
+    checkIn && checkInDate
+      ? endsOf(checkIn).map(end => {
+          const nights = nightsFrom(checkInDate, end)
+          return {
+            value: end,
+            label: `${nights} ${nights === 1 ? 'night' : 'nights'}`,
+            detail: `check out ${dayAndTime.format(new Date(end))}`,
+          }
+        })
+      : []
+  const chosenCheckOut = checkIn
+    ? endsOf(checkIn).find(end => getCalendarDate(end, timezone) === booking.checkOutDate)
+    : undefined
+
+  /*
+   * A stay starts as soon as its day is tapped, at the shortest stay on
+   * offer, so the price shows at once and the guest only changes the
+   * nights if they want more.
+   */
+  const chooseDay = (date: string) => {
+    if (mode !== 'stay') return booking.handleDateSelect(date)
+    const first = days.find(([d]) => d === date)?.[1][0]
+    const firstEnd = first ? endsOf(first)[0] : undefined
+    if (first && firstEnd) {
+      booking.handleDateRangeSelect(date, getCalendarDate(firstEnd, timezone))
+    } else {
+      booking.handleCheckInSelect(date)
+    }
+  }
+
+  /*
+   * The hook keeps a stay's check-in across a month change, but the next
+   * month's availability no longer holds it, so the range could not be
+   * priced or booked. Start the stay again instead.
+   */
+  const changeMonth = (month: Date) => {
+    booking.handleMonthChange(month)
+    if (mode === 'stay') booking.handleClearAccommodationSelection()
+  }
+
+  const noun = mode === 'slots' ? 'departure' : mode === 'stay' ? 'check-in' : 'start time'
 
   const leadPrice = validPricingTiers[0]?.priceCents ?? null
   const guestTotal = Object.values(booking.participantCounts).reduce(
@@ -282,12 +411,12 @@ export function BookingPanel({
     ? 'Checking availability'
     : guestTotal === 0
       ? ''
-      : booking.selectedDate && timesForDay.length > 0
-        ? `${timesForDay.length} departure${timesForDay.length === 1 ? '' : 's'} on ${spokenDate(booking.selectedDate)}.`
+      : mode !== 'stay' && booking.selectedDate && timesForDay.length > 0
+        ? `${timesForDay.length} ${noun}${timesForDay.length === 1 ? '' : 's'} on ${spokenDate(booking.selectedDate)}.`
         : availabilityFailed
           ? 'Availability could not be loaded.'
           : availableDates.size === 0
-          ? 'No departures this month.'
+          ? `No ${noun}s this month.`
           : `${availableDates.size} day${availableDates.size === 1 ? '' : 's'} available this month.`
 
   /*
@@ -354,7 +483,13 @@ export function BookingPanel({
     const node = scrollRef.current
     if (!node || node.scrollHeight <= node.clientHeight) return
     node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' })
-  }, [booking.selectedDate, booking.selectedTimeslot, hasPrice])
+  }, [
+    booking.selectedDate,
+    booking.selectedTimeslot,
+    booking.selectedTimeRange,
+    booking.checkInDate,
+    hasPrice,
+  ])
 
   return (
     <aside
@@ -506,7 +641,9 @@ export function BookingPanel({
               <CalendarSkeleton />
             ) : guestTotal === 0 ? (
               <p className="py-8 text-center text-[0.9375rem] text-muted">
-                Add a guest to see departures.
+                {mode === 'slots'
+                  ? 'Add a guest to see departures.'
+                  : 'Add a guest to see what is free.'}
               </p>
             ) : (
               <>
@@ -524,9 +661,9 @@ export function BookingPanel({
                 <Calendar
                   month={booking.selectedMonth}
                   availableDates={availableDates}
-                  selected={booking.selectedDate}
-                  onSelect={booking.handleDateSelect}
-                  onMonthChange={booking.handleMonthChange}
+                  selected={activeDate}
+                  onSelect={chooseDay}
+                  onMonthChange={changeMonth}
                   canGoBack={
                     !isViewingCurrentMonth(
                       {
@@ -566,12 +703,14 @@ export function BookingPanel({
                   !booking.isLoadingTimeslots &&
                   availableDates.size === 0 && (
                     <p className="mt-4 text-center text-[0.9375rem] text-muted">
-                      No departures this month. Try the next one.
+                      {mode === 'slots'
+                        ? 'No departures this month. Try the next one.'
+                        : 'Nothing free this month. Try the next one.'}
                     </p>
                   )
                 )}
 
-                {booking.selectedDate && timesForDay.length > 0 && (
+                {mode === 'slots' && booking.selectedDate && timesForDay.length > 0 && (
                   // Faded in rather than popped in. The times are a
                   // consequence of the tap that just happened, and
                   // arriving instantly reads as a layout jump.
@@ -606,6 +745,66 @@ export function BookingPanel({
                       })}
                     </ul>
                   </div>
+                )}
+
+                {mode === 'range' && booking.selectedDate && timesForDay.length > 0 && (
+                  <div className="fade-in mt-6 border-t border-line pt-6">
+                    <span className="eyebrow text-muted">Starting at</span>
+                    <ul className="mt-3 flex flex-wrap gap-2">
+                      {timesForDay.map(slot => {
+                        const active =
+                          booking.selectedTimeRange?.startDateTimeUtc === slot.startDateTimeUtc
+                        return (
+                          <li key={slot.id}>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-pressed={active}
+                              onClick={() => chooseRange(slot.startDateTimeUtc, endsOf(slot)[0])}
+                              className={
+                                active
+                                  ? 'tabular border-accent bg-accent/10 text-foreground'
+                                  : 'tabular'
+                              }
+                            >
+                              {timeFormat.format(new Date(slot.startDateTimeUtc))}
+                            </Button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                )}
+
+                {mode === 'range' && chosenStart && (
+                  <LengthChoice
+                    heading="For how long"
+                    placeholder="Choose how long"
+                    options={rangeLengths}
+                    selected={booking.selectedTimeRange?.endDateTimeUtc}
+                    onSelect={end => chooseRange(chosenStart.startDateTimeUtc, end)}
+                  />
+                )}
+
+                {mode === 'stay' && checkIn && checkInDate && (
+                  <>
+                    <p className="fade-in mt-6 border-t border-line pt-6 text-[0.9375rem]">
+                      Check in{' '}
+                      <span className="tabular font-medium">
+                        {dayAndTime.format(new Date(checkIn.startDateTimeUtc))}
+                      </span>
+                    </p>
+                    <LengthChoice
+                      heading="Nights"
+                      placeholder="Choose how many nights"
+                      options={stayLengths}
+                      selected={chosenCheckOut}
+                      onSelect={end =>
+                        booking.handleDateRangeSelect(checkInDate, getCalendarDate(end, timezone))
+                      }
+                    />
+                  </>
                 )}
               </>
             )}

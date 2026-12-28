@@ -114,6 +114,13 @@ export default async function CheckoutPage({
     .filter(q => !q.scope || q.scope === 'PER_BOOKING')
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   const when = new Date(selection.startTimeUtc)
+  const until = new Date(selection.endTimeUtc)
+  /*
+    A stay or a long rental ends on another day, so it gets both ends in
+    full. A tour or a few hours' rental is one day: its date, then from
+    and to times.
+  */
+  const sameDay = WHEN.format(when) === WHEN.format(until)
   const guests = (selection.pricingSelections ?? []).reduce(
     (sum, p) => sum + p.quantity,
     0
@@ -176,14 +183,30 @@ export default async function CheckoutPage({
                 )}
 
                 <div className="mt-6 border-t border-line pt-6">
-                  <p className="eyebrow text-muted">Departing</p>
-                  <p className="tabular mt-2 font-display text-xl leading-tight">
-                    {WHEN.format(when)}
-                  </p>
-                  <p className="tabular mt-1 text-sm text-muted">
-                    {TIME.format(when)} · {guests}{' '}
-                    {guests === 1 ? 'guest' : 'guests'}
-                  </p>
+                  <p className="eyebrow text-muted">When</p>
+                  {sameDay ? (
+                    <>
+                      <p className="tabular mt-2 font-display text-xl leading-tight">
+                        {WHEN.format(when)}
+                      </p>
+                      <p className="tabular mt-1 text-sm text-muted">
+                        {TIME.format(when)}–{TIME.format(until)} · {guests}{' '}
+                        {guests === 1 ? 'guest' : 'guests'}
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="tabular mt-2 font-display text-xl leading-tight">
+                        {WHEN.format(when)}, {TIME.format(when)}
+                      </p>
+                      <p className="tabular mt-1 font-display text-xl leading-tight">
+                        to {WHEN.format(until)}, {TIME.format(until)}
+                      </p>
+                      <p className="tabular mt-1 text-sm text-muted">
+                        {guests} {guests === 1 ? 'guest' : 'guests'}
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 {/*
